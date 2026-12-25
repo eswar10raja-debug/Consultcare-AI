@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patient Dashboard – ConsultCare</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+.profile-banner {
+  background: linear-gradient(135deg, var(--navy) 0%, #1e3a5f 60%, var(--teal-dark) 100%);
+  border-radius: var(--radius-lg); padding: 28px 32px;
+  color: white; display: flex; align-items: center; gap: 24px;
+  margin-bottom: 28px; position: relative; overflow: hidden;
+}
+.profile-banner::before {
+  content: '⚕'; position: absolute; right: 24px; top: 50%;
+  transform: translateY(-50%); font-size: 6rem; opacity: 0.07;
+}
+.profile-avatar {
+  width: 72px; height: 72px; border-radius: 50%;
+  background: rgba(255,255,255,0.2); border: 3px solid rgba(255,255,255,0.4);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 2rem; flex-shrink: 0;
+}
+.profile-banner h2 { font-size: 1.6rem; color: white; margin-bottom: 4px; }
+.profile-banner p { color: rgba(255,255,255,0.7); font-size: 0.88rem; }
+.profile-meta { display: flex; gap: 20px; margin-top: 12px; flex-wrap: wrap; }
+.profile-meta-item { font-size: 0.82rem; color: rgba(255,255,255,0.8); }
+.profile-meta-item strong { color: white; display: block; font-size: 0.92rem; }
+/* record, prescription and notification styles now live in main.css */
+.search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+.doctor-search-card { background: white; border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; display: flex; gap: 16px; align-items: center; margin-bottom: 10px; transition: box-shadow 0.2s; }
+.doctor-search-card:hover { box-shadow: var(--shadow); }
+.doc-avatar-sm { width: 48px; height: 48px; border-radius: 50%; background: var(--teal-light); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/" class="nav-brand"><div class="logo-icon">⚕</div><span>ConsultCare</span></a>
+  <div class="nav-links">
+    <span id="nav-name" style="font-size:0.88rem;color:var(--gray)"></span>
+    <button class="btn btn-outline btn-sm" onclick="logout()">Logout</button>
+  </div>
+</nav>
+
+<div class="dashboard-layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Main</div>
+      <a href="#" class="sidebar-link active" onclick="showSection('overview')">
+        <span class="icon">🏠</span> Overview
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('profile')">
+        <span class="icon">👤</span> My Profile
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('appointments')">
+        <span class="icon">📅</span> Appointments
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('records')">
+        <span class="icon">📋</span> Medical Records
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('prescriptions')">
+        <span class="icon">💊</span> Prescriptions
+      </a>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Services</div>
+      <a href="#" class="sidebar-link" onclick="showSection('find-doctor')">
+        <span class="icon">🔍</span> Find Doctor
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('book-appointment')">
+        <span class="icon">➕</span> Book Appointment
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('notifications')">
+        <span class="icon">🔔</span> Notifications
+      </a>
+      <a href="#" class="sidebar-link" onclick="showSection('online-consultation')">
+        <span class="icon">📹</span> Online Consultation
+      </a>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- ── OVERVIEW ── -->
+    <section id="sec-overview">
+      <div id="profile-banner-area"></div>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Upcoming Appointments</span></div>
+          <div class="card-body" id="upcoming-apts" style="padding:16px;">
+            <div class="empty-state"><div class="icon">📅</div><p>No upcoming appointments</p></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Recent Records</span></div>
+          <div class="card-body" id="recent-records" style="padding:16px;">
+            <div class="empty-state"><div class="icon">📋</div><p>No medical records yet</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PROFILE ── -->
+    <section id="sec-profile" style="display:none">
+      <div class="page-header"><h2>My Profile</h2><p>Your personal information</p></div>
+      <div class="card" style="max-width:600px">
+        <div class="card-body" id="profile-details"></div>
+      </div>
+    </section>
+
+    <!-- ── APPOINTMENTS ── -->
+    <section id="sec-appointments" style="display:none">
+      <div class="page-header" style="display:flex;justify-content:space-between;align-items:center">
+        <div><h2>Appointments</h2><p>Your appointment history</p></div>
+        <button class="btn btn-primary" onclick="showSection('book-appointment')">+ Book New</button>
+      </div>
+      <div class="card">
+        <div class="card-body" id="apts-list" style="padding:16px;"></div>
+      </div>
+    </section>
+
+    <!-- ── MEDICAL RECORDS ── -->
+    <section id="sec-records" style="display:none">
+      <div class="page-header"><h2>Medical Records</h2><p>Complete health history</p></div>
+      <div id="records-list"></div>
+    </section>
+
+    <!-- ── PRESCRIPTIONS ── -->
+    <section id="sec-prescriptions" style="display:none">
+      <div class="page-header"><h2>Prescriptions</h2><p>All your prescriptions</p></div>
+      <div id="rx-list"></div>
+    </section>
+
+    <!-- ── FIND DOCTOR ── -->
+    <section id="sec-find-doctor" style="display:none">
+      <div class="page-header"><h2>Find a Doctor</h2><p>Search by specialization or location</p></div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body">
+          <div class="search-bar">
+            <input class="form-control" id="search-spec" placeholder="Specialization (e.g. Cardiology)">
+            <input class="form-control" id="search-loc" placeholder="Location (e.g. Chennai)">
+            <button class="btn btn-primary" onclick="searchDoctors()">Search</button>
+          </div>
+        </div>
+      </div>
+      <div id="doctor-results"></div>
+    </section>
+
+    <!-- ── BOOK APPOINTMENT ── -->
+    <section id="sec-book-appointment" style="display:none">
+      <div class="page-header"><h2>Book Appointment</h2><p>Schedule a consultation</p></div>
+      <div class="card" style="max-width:560px">
+        <div class="card-body">
+          <div id="book-alert"></div>
+          <div class="form-group">
+            <label class="form-label">Select Doctor *</label>
+            <select class="form-control form-select" id="book-doctor">
+              <option value="">Loading doctors...</option>
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+            <div class="form-group">
+              <label class="form-label">Date *</label>
+              <input class="form-control" id="book-date" type="date">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Available Slots *</label>
+              <select class="form-control form-select" id="book-slot">
+                <option value="">Select date first</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Consultation Mode *</label>
+            <div style="display:flex;gap:12px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="radio" name="mode" value="offline" checked> 🏥 Offline (In-person)
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="radio" name="mode" value="online"> 💻 Online (Video/Chat)
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reason for Visit</label>
+            <textarea class="form-control" id="book-reason" rows="3" placeholder="Brief description of your symptoms or reason..."></textarea>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" id="book-btn" onclick="bookAppointment()">Confirm Booking</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── NOTIFICATIONS ── -->
+    <section id="sec-notifications" style="display:none">
+      <div class="page-header"><h2>Notifications</h2><p>Updates and alerts</p></div>
+      <div id="notifications-list"></div>
+    </section>
+
+    <!-- ── ONLINE CONSULTATION ── -->
+    <section id="sec-online-consultation" style="display:none">
+      <div class="page-header"><h2>Online Consultation</h2><p>Join a confirmed video or audio consultation</p></div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-body">
+          <strong>Connection:</strong> <span id="lk-status">Not connected</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button class="btn btn-primary btn-sm" id="patient-video-btn" onclick="joinPatientCall('video')">Join Video Consultation</button>
+            <button class="btn btn-outline btn-sm" id="patient-audio-btn" onclick="joinPatientCall('audio')">Join Audio Consultation</button>
+            <button class="btn btn-outline btn-sm" id="lk-mute" onclick="togglePatientMic()">Mute Microphone</button>
+            <button class="btn btn-outline btn-sm" id="lk-camera" onclick="togglePatientCamera()">Camera Off</button>
+            <button class="btn btn-danger btn-sm" onclick="endPatientCall()">Leave Consultation</button>
+          </div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div id="lk-local-video" style="aspect-ratio:16/9;background:#111;border-radius:8px;overflow:hidden"></div>
+        <div id="lk-remote-video" style="aspect-ratio:16/9;background:#111;border-radius:8px;overflow:hidden"></div>
+        <div id="lk-remote-audio"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Consultation Chat</span></div>
+        <div class="card-body">
+          <div id="lk-chat" class="chat-container" style="height:220px"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <input class="form-control" id="lk-chat-input" placeholder="Message doctor..." onkeydown="if(event.key==='Enter')consultCall.sendMessage()">
+            <button class="btn btn-primary" onclick="consultCall.sendMessage()">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- RATING MODAL -->
+<div class="modal-overlay" id="rate-modal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <span class="modal-title">Rate Your Doctor</span>
+      <button class="modal-close" onclick="closeModal('rate-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="rate-doctor-name" style="margin-bottom:16px;font-weight:600"></p>
+      <div class="form-group">
+        <label class="form-label">Your Rating</label>
+        <div class="star-rating" id="rating-stars" style="font-size:2rem;gap:8px;"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Comment (optional)</label>
+        <textarea class="form-control" id="rate-comment" rows="3" placeholder="Share your experience..."></textarea>
+      </div>
+      <button class="btn btn-primary btn-block" onclick="submitRating()">Submit Rating</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/main.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+<script src="/static/js/online_consultation.js"></script>
+<script>
+let patientData = null;
+let selectedRating = { doctor_id: '', appointment_id: '', score: 0 };
+let patientConsultAppointmentId = '';
+function canJoinOnlineConsultation(appointment) {
+  const mode = String(appointment.mode || '').trim().toLowerCase();
+  const status = String(appointment.status || '').trim().toLowerCase();
+  return mode === 'online' && (status === 'confirmed' || status === 'rescheduled');
+}
+const consultCall = new ConsultCareCall({
+  role: 'patient',
+  statusId: 'lk-status',
+  chatId: 'lk-chat',
+  chatInputId: 'lk-chat-input',
+  localVideoId: 'lk-local-video',
+  remoteVideoId: 'lk-remote-video',
+  remoteAudioId: 'lk-remote-audio'
+});
+
+async function joinPatientCall(mode) {
+  if (!patientConsultAppointmentId) { showToast('Select a confirmed online appointment first.', 'warning'); return; }
+  await consultCall.start(patientConsultAppointmentId, mode);
+}
+async function togglePatientMic() {
+  await consultCall.toggleMicrophone();
+  document.getElementById('lk-mute').textContent = consultCall.muted ? 'Unmute Microphone' : 'Mute Microphone';
+}
+async function togglePatientCamera() {
+  await consultCall.toggleCamera();
+  document.getElementById('lk-camera').textContent = consultCall.cameraEnabled ? 'Camera On' : 'Camera Off';
+}
+async function endPatientCall() { await consultCall.end(); }
+
+// ── INIT ──────────────────────────────────────────────
+async function init() {
+  const session = await checkSession();
+  if (!session || session.user_type !== 'patient') {
+    window.location.href = '/login?type=patient'; return;
+  }
+  document.getElementById('nav-name').textContent = session.user_name;
+  await loadProfile();
+  await loadOverviewData();
+  await loadDoctorSelect();
+}
+
+// ── SECTION SWITCHER ──────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('main > section').forEach(s => s.style.display = 'none');
+  document.getElementById(`sec-${name}`).style.display = 'block';
+  document.querySelectorAll('.sidebar-link').forEach(l => {
+    l.classList.toggle('active', l.getAttribute('onclick')?.includes(name));
+  });
+  if (name === 'appointments') loadAppointments();
+  if (name === 'records') loadRecords();
+  if (name === 'prescriptions') loadPrescriptions();
+  if (name === 'notifications') loadNotifications();
+  if (name === 'find-doctor') searchDoctors();
+}
+
+// ── PROFILE ───────────────────────────────────────────
+async function loadProfile() {
+  const res = await API.get('/api/patients/profile');
+  if (!res.success) { window.location.href = '/login'; return; }
+  patientData = res.patient;
+
+  // Banner
+  document.getElementById('profile-banner-area').innerHTML = `
+    <div class="profile-banner">
+      <div class="profile-avatar">👤</div>
+      <div>
+        <h2>${esc(patientData.name)}</h2>
+        <p>Patient ID: <strong style="color:white">${esc(patientData.patient_id)}</strong></p>
+        <div class="profile-meta">
+          <div class="profile-meta-item"><strong>${esc(patientData.age)} yrs</strong>Age</div>
+          <div class="profile-meta-item"><strong>${esc(patientData.gender)}</strong>Gender</div>
+          <div class="profile-meta-item"><strong>${esc(patientData.location)}</strong>Location</div>
+          <div class="profile-meta-item"><strong>${esc(patientData.phone)}</strong>Phone</div>
+        </div>
+      </div>
+    </div>`;
+
+  // Profile details
+  document.getElementById('profile-details').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      ${[
+        ['Patient ID', patientData.patient_id],
+        ['Full Name', patientData.name],
+        ['Age', patientData.age + ' years'],
+        ['Date of Birth', patientData.dob],
+        ['Gender', patientData.gender],
+        ['Phone', patientData.phone],
+        ['Location', patientData.location],
+        ['Member Since', formatDate(patientData.created_at)],
+      ].map(([l,v]) => `
+        <div style="padding:14px;background:var(--teal-pale);border-radius:8px">
+          <div style="font-size:0.75rem;color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:.05em">${esc(l)}</div>
+          <div style="font-size:1rem;font-weight:600;color:var(--navy);margin-top:3px">${esc(v||'N/A')}</div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ── OVERVIEW DATA ─────────────────────────────────────
+async function loadOverviewData() {
+  const [aptRes, recRes] = await Promise.all([
+    API.get('/api/patients/appointments'),
+    API.get('/api/patients/records')
+  ]);
+
+  const apts = aptRes.appointments || [];
+  const recs = recRes.records || [];
+  const upcoming = apts.filter(a => a.status === 'confirmed' || a.status === 'pending');
+  const completed = apts.filter(a => a.status === 'completed');
+
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-icon teal">📅</div>
+      <div><div class="stat-value">${upcoming.length}</div><div class="stat-label">Upcoming Appointments</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">✅</div>
+      <div><div class="stat-value">${completed.length}</div><div class="stat-label">Completed Visits</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange">📋</div>
+      <div><div class="stat-value">${recs.length}</div><div class="stat-label">Medical Records</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon purple">💊</div>
+      <div><div class="stat-value">${apts.length}</div><div class="stat-label">Total Appointments</div></div>
+    </div>`;
+
+  // Upcoming apts preview
+  const upcomingEl = document.getElementById('upcoming-apts');
+  if (upcoming.length === 0) {
+    upcomingEl.innerHTML = `<div class="empty-state"><div class="icon">📅</div><p>No upcoming appointments</p><button class="btn btn-primary btn-sm" onclick="showSection('book-appointment')" style="margin-top:12px">Book Now</button></div>`;
+  } else {
+    upcomingEl.innerHTML = upcoming.slice(0,3).map(a => renderAptRow(a)).join('');
+  }
+
+  // Recent records preview
+  const recentEl = document.getElementById('recent-records');
+  if (recs.length === 0) {
+    recentEl.innerHTML = `<div class="empty-state"><div class="icon">📋</div><p>No records yet</p></div>`;
+  } else {
+    recentEl.innerHTML = recs.slice(0,3).map(r => `
+      <div style="padding:12px;border-radius:8px;background:var(--teal-pale);margin-bottom:8px;border-left:3px solid var(--teal)">
+        <div style="font-weight:600;color:var(--navy)">${esc(r.disease)}</div>
+        <div style="font-size:0.78rem;color:var(--gray)">${formatDate(r.date)} · Dr. ${esc(r.doctor_name)}</div>
+      </div>`).join('');
+  }
+}
+
+function renderAptRow(a) {
+  const d = new Date(a.date);
+  const day = d.getDate() || a.date?.split('-')[2] || '--';
+  const month = d.toLocaleString('en-IN',{month:'short'}) || '';
+  return `
+    <div class="apt-row">
+      <div class="apt-date-block"><div class="day">${day}</div><div class="month">${month}</div></div>
+      <div style="flex:1">
+        <div style="font-weight:600;color:var(--navy)">${esc(a.doctor_name||a.doctor_id)}</div>
+        <div style="font-size:0.8rem;color:var(--gray)">${esc(a.time)} · ${esc(a.mode)} · ${esc(a.doctor_specialization||'')}</div>
+      </div>
+      ${statusBadge(a.status)}
+      ${canJoinOnlineConsultation(a) ? `<button class="btn btn-sm btn-primary" style="font-size:0.75rem;margin-left:8px" onclick="openPatientConsultation('${esc(a.appointment_id)}')">Join Consultation</button>` : ''}
+    </div>`;
+}
+
+// ── APPOINTMENTS ──────────────────────────────────────
+async function loadAppointments() {
+  const res = await API.get('/api/patients/appointments');
+  const el = document.getElementById('apts-list');
+  if (!res.success || !res.appointments.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">📅</div><p>No appointments found</p><button class="btn btn-primary btn-sm" onclick="showSection('book-appointment')" style="margin-top:12px">Book First Appointment</button></div>`;
+    return;
+  }
+  el.innerHTML = res.appointments.map(a => `
+    <div class="apt-row" style="margin-bottom:10px">
+      <div class="apt-date-block">
+        <div class="day">${a.date?.split('-')[2]||'--'}</div>
+        <div class="month">${new Date(a.date).toLocaleString('en-IN',{month:'short'})}</div>
+      </div>
+      <div style="flex:1">
+        <div style="font-weight:600;color:var(--navy)">${esc(a.doctor_name||a.doctor_id)}</div>
+        <div style="font-size:0.8rem;color:var(--gray)">${esc(a.time)} · ${esc(a.mode)} · ${esc(a.appointment_id)}</div>
+        ${a.reason ? `<div style="font-size:0.78rem;color:var(--gray);margin-top:3px">Reason: ${esc(a.reason)}</div>` : ''}
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+        ${statusBadge(a.status)}
+        ${a.status==='completed' ? `<button class="btn btn-sm btn-outline" style="font-size:0.75rem" data-doctor-name="${esc(a.doctor_name||a.doctor_id)}" onclick="openRateModal('${esc(a.doctor_id)}', this.dataset.doctorName, '${esc(a.appointment_id)}')">⭐ Rate</button>` : ''}
+        ${canJoinOnlineConsultation(a) ? `<button class="btn btn-sm btn-primary" style="font-size:0.75rem" onclick="openPatientConsultation('${esc(a.appointment_id)}')">Join Consultation</button>` : ''}
+        ${(a.status==='pending'||a.status==='confirmed') ? `<button class="btn btn-sm btn-danger" style="font-size:0.75rem" onclick="cancelApt('${esc(a.appointment_id)}')">Cancel</button>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+async function openPatientConsultation(appointmentId) {
+  if (!appointmentId) {
+    showToast('Unable to join: appointment ID is missing.', 'error');
+    return;
+  }
+  patientConsultAppointmentId = appointmentId;
+  showSection('online-consultation');
+  await consultCall.start(appointmentId, 'video');
+}
+
+async function cancelApt(id) {
+  if (!confirm('Cancel this appointment?')) return;
+  const res = await API.put(`/api/appointments/${id}/cancel`);
+  showToast(res.message, res.success ? 'success' : 'error');
+  if (res.success) loadAppointments();
+}
+
+// ── MEDICAL RECORDS ────────────────────────────────────
+async function loadRecords() {
+  const res = await API.get('/api/patients/records');
+  const el = document.getElementById('records-list');
+  if (!res.success || !res.records.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">📋</div><p>No medical records found</p></div>`;
+    return;
+  }
+  el.innerHTML = res.records.map(r => `
+    <div class="record-card">
+      <div class="record-header">
+        <div>
+          <div class="record-disease">${esc(r.disease)}</div>
+          <div class="record-meta">${formatDate(r.date)} · Dr. ${esc(r.doctor_name)} · ${esc(r.consultation_mode)}</div>
+        </div>
+        <span class="badge badge-teal">${esc(r.consultation_mode)}</span>
+      </div>
+      <div class="record-symptoms">
+        ${(r.symptoms||[]).map(s=>`<span class="record-sym">${esc(s.replace(/_/g,' '))}</span>`).join('')}
+      </div>
+      ${r.consultation_notes ? `<div style="font-size:0.83rem;color:var(--gray);margin:8px 0;padding:8px;background:var(--gray-light);border-radius:6px">📝 ${esc(r.consultation_notes)}</div>` : ''}
+      <div style="font-size:0.82rem;font-weight:600;color:var(--slate);margin-top:8px">Prescribed Medicines:</div>
+      ${(r.prescription?.medicines||[]).map(m=>`
+        <div class="rx-item">
+          <strong>${esc(m.name)}</strong> — ${esc(m.dosage)} · ${esc(m.duration)}
+          <span style="margin-left:8px">${esc(m.instructions)}</span>
+        </div>`).join('')}
+      ${r.prescription?.instructions ? `<div style="font-size:0.82rem;color:var(--teal-dark);margin-top:8px">ℹ ${esc(r.prescription.instructions)}</div>` : ''}
+    </div>`).join('');
+}
+
+// ── PRESCRIPTIONS ──────────────────────────────────────
+async function loadPrescriptions() {
+  const res = await API.get('/api/patients/prescriptions');
+  const el = document.getElementById('rx-list');
+  if (!res.success || !res.prescriptions.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">💊</div><p>No prescriptions yet</p></div>`;
+    return;
+  }
+  el.innerHTML = res.prescriptions.map(rx => `
+    <div class="record-card">
+      <div class="record-header">
+        <div>
+          <div class="record-disease">${esc(rx.disease)}</div>
+          <div class="record-meta">${formatDate(rx.date)} · Dr. ${esc(rx.doctor_name)} · ID: ${esc(rx.prescription_id)}</div>
+        </div>
+        <a href="/api/patients/prescriptions/${esc(rx.prescription_id)}/download" target="_blank" class="btn btn-primary btn-sm">⬇ Download PDF</a>
+      </div>
+      <div style="margin-top:10px">
+        ${(rx.medicines||[]).map(m=>`
+          <div class="rx-item">
+            <strong>${esc(m.name)}</strong> — ${esc(m.dosage)} for ${esc(m.duration)}
+            <span>${esc(m.instructions)}</span>
+          </div>`).join('')}
+      </div>
+      ${rx.general_instructions ? `<div style="font-size:0.83rem;color:var(--teal-dark);margin-top:8px;padding:10px;background:var(--teal-pale);border-radius:8px">📌 ${esc(rx.general_instructions)}</div>` : ''}
+    </div>`).join('');
+}
+
+// ── FIND DOCTOR ────────────────────────────────────────
+async function searchDoctors() {
+  const spec = document.getElementById('search-spec')?.value || '';
+  const loc = document.getElementById('search-loc')?.value || '';
+  const res = await API.get(`/api/doctors/search?specialization=${encodeURIComponent(spec)}&location=${encodeURIComponent(loc)}`);
+  const el = document.getElementById('doctor-results');
+  if (!res.success || !res.doctors.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><p>No doctors found</p></div>`;
+    return;
+  }
+  el.innerHTML = res.doctors.map(d => `
+    <div class="doctor-search-card">
+      <div class="doc-avatar-sm">👨‍⚕️</div>
+      <div style="flex:1">
+        <div style="font-weight:700;color:var(--navy)">Dr. ${esc(d.name)}</div>
+        <div style="font-size:0.82rem;color:var(--gray)">${esc(d.specialization)} · ${esc(d.location)} · ${esc(d.experience)} yrs exp</div>
+        <div style="color:var(--orange);font-size:0.83rem;margin-top:2px">${d.rating_count ? '★ ' + esc(d.rating) + ' (' + esc(d.rating_count) + ')' : 'New doctor'}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-shrink:0">
+        <button class="btn btn-primary btn-sm" onclick="prefillDoctor('${esc(d.doctor_id)}')">Book Appointment</button>
+      </div>
+    </div>`).join('');
+}
+
+function prefillDoctor(docId) {
+  showSection('book-appointment');
+  setTimeout(() => {
+    const sel = document.getElementById('book-doctor');
+    if (sel) sel.value = docId;
+  }, 100);
+}
+
+// ── BOOK APPOINTMENT ──────────────────────────────────
+async function loadDoctorSelect() {
+  const res = await API.get('/api/doctors/search');
+  const sel = document.getElementById('book-doctor');
+  if (res.success && res.doctors.length) {
+    sel.innerHTML = '<option value="">-- Select a Doctor --</option>' +
+      res.doctors.map(d => `<option value="${esc(d.doctor_id)}">Dr. ${esc(d.name)} – ${esc(d.specialization)} (${esc(d.location)})</option>`).join('');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const dateEl = document.getElementById('book-date');
+  const slotEl = document.getElementById('book-slot');
+  const docEl = document.getElementById('book-doctor');
+  if (dateEl) {
+    dateEl.min = new Date().toISOString().split('T')[0];
+    const loadSlots = async () => {
+      const docId = docEl?.value;
+      const date = dateEl?.value;
+      if (!docId || !date) return;
+      const res = await API.get(`/api/appointments/slots?doctor_id=${docId}&date=${date}`);
+      if (res.success) {
+        slotEl.innerHTML = res.available_slots.length
+          ? '<option value="">-- Select Time --</option>' + res.available_slots.map(s=>`<option value="${s}">${s}</option>`).join('')
+          : '<option>No slots available</option>';
+      }
+    };
+    dateEl.addEventListener('change', loadSlots);
+    docEl?.addEventListener('change', loadSlots);
+  }
+});
+
+async function bookAppointment() {
+  const doctor_id = document.getElementById('book-doctor').value;
+  const date = document.getElementById('book-date').value;
+  const time = document.getElementById('book-slot').value;
+  const mode = document.querySelector('input[name="mode"]:checked')?.value || 'offline';
+  const reason = document.getElementById('book-reason').value;
+
+  if (!doctor_id || !date || !time) {
+    document.getElementById('book-alert').innerHTML = '<div class="alert alert-error">Please fill all required fields</div>';
+    return;
+  }
+  const btn = document.getElementById('book-btn');
+  setLoading(btn, true, 'Booking...');
+  const res = await API.post('/api/appointments/book', { doctor_id, date, time, mode, reason });
+  setLoading(btn, false);
+  document.getElementById('book-alert').innerHTML = `<div class="alert alert-${res.success?'success':'error'}">${esc(res.message)}</div>`;
+  if (res.success) {
+    showToast(`Appointment ${res.appointment_id} booked!`, 'success');
+    setTimeout(() => showSection('appointments'), 1500);
+  }
+}
+
+// ── NOTIFICATIONS ─────────────────────────────────────
+async function loadNotifications() {
+  const res = await API.get('/api/patients/notifications');
+  const el = document.getElementById('notifications-list');
+  if (!res.success || !res.notifications.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">🔔</div><p>No notifications</p></div>`;
+    return;
+  }
+  const icons = { appointment_booked:'📅', appointment_update:'🔄', prescription_ready:'💊', new_appointment:'🔔' };
+  el.innerHTML = res.notifications.map(n => `
+    <div class="notification-item ${n.read ? '' : 'unread'}">
+      <div class="notification-icon">${icons[n.type]||'🔔'}</div>
+      <div style="flex:1">
+        <div style="font-size:0.88rem;color:var(--navy);font-weight:${n.read?'400':'600'}">${esc(n.message)}</div>
+        <div style="font-size:0.75rem;color:var(--gray);margin-top:4px">${formatDateTime(n.created_at)}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── RATING ────────────────────────────────────────────
+function openRateModal(doctorId, doctorName, appointmentId) {
+  selectedRating = { doctor_id: doctorId, appointment_id: appointmentId, score: 0 };
+  document.getElementById('rate-doctor-name').textContent = `Rating Dr. ${doctorName}`;
+  renderStarRating('rating-stars', (score) => { selectedRating.score = score; });
+  openModal('rate-modal');
+}
+
+async function submitRating() {
+  if (!selectedRating.score) { showToast('Please select a rating', 'warning'); return; }
+  const comment = document.getElementById('rate-comment').value;
+  const res = await API.post('/api/patients/rate-doctor', { ...selectedRating, comment });
+  showToast(res.message, res.success ? 'success' : 'error');
+  if (res.success) closeModal('rate-modal');
+}
+
+init();
+</script>
+</body>
+</html>

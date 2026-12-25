@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+.venv-*/
+venv/
+env/
+ENV/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+credentials/
+
+# IDE/editor
+.vscode/
+.idea/
+*.code-workspace
+
+# Python tooling/build artifacts
+build/
+dist/
+*.egg-info/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+Thumbs.db
+.DS_Store
+
+# Databases and backups
+*.db
+*.sqlite
+*.sqlite3
+*.sql.bak
+*.dump
+
+# Large datasets
+*.csv
+stage1_preprocessed.csv
+
+# Trained/large ML models
+*.pkl
+*.joblib
+*.cbm
+*.onnx
+*.pt
+*.pth
+*.h5
+
+# Patient records and uploads
+patient_records/
+patient-data/
+patient_data/
+uploads/
+recordings/
+
+# Common upload/media paths
+consultcare/uploads/
+consultcare/patient_records/

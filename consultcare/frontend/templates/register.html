@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Register – ConsultCare</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+body { display:flex; min-height:100vh; flex-direction:column; }
+.register-wrapper {
+  flex:1; display:flex; align-items:center; justify-content:center;
+  padding: 40px 20px;
+  background: linear-gradient(135deg, #f0f9ff, #e0f7f0);
+}
+.register-box {
+  background:white; border-radius:var(--radius-lg);
+  padding:40px; width:100%; max-width:520px;
+  box-shadow:var(--shadow-lg); border:1px solid var(--border);
+}
+.step-indicator {
+  display:flex; gap:8px; margin-bottom:28px;
+}
+.step {
+  flex:1; height:4px; border-radius:2px;
+  background:var(--border); transition:background 0.3s;
+}
+.step.done { background:var(--teal); }
+.step-labels {
+  display:flex; justify-content:space-between;
+  font-size:0.78rem; color:var(--gray); margin-top:6px; margin-bottom:24px;
+}
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media(max-width:480px) { .form-row { grid-template-columns:1fr; } }
+.success-box {
+  text-align:center; padding:20px 0;
+}
+.success-icon {
+  width:72px; height:72px; border-radius:50%;
+  background:var(--green); color:white;
+  display:flex; align-items:center; justify-content:center;
+  font-size:2rem; margin:0 auto 20px;
+}
+.patient-id-display {
+  background:var(--teal-light); border:2px dashed var(--teal);
+  border-radius:var(--radius); padding:20px;
+  margin:20px 0; text-align:center;
+}
+.patient-id-display .label { font-size:0.82rem; color:var(--gray); margin-bottom:4px; }
+.patient-id-display .value { font-size:1.6rem; font-weight:700; color:var(--teal-dark); letter-spacing:1px; }
+</style>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/" class="nav-brand"><div class="logo-icon">⚕</div><span>ConsultCare</span></a>
+  <div class="nav-links">
+    <a href="/login">Already registered? Login</a>
+  </div>
+</nav>
+
+<div class="register-wrapper">
+  <div class="register-box">
+    <!-- STEP INDICATOR -->
+    <div>
+      <div style="margin-bottom:4px;">
+        <h2 style="font-size:1.5rem;margin-bottom:4px;">Patient Registration</h2>
+        <p style="font-size:0.85rem">Create your ConsultCare account</p>
+      </div>
+      <div class="step-indicator" id="step-bar">
+        <div class="step done" id="step1-bar"></div>
+        <div class="step" id="step2-bar"></div>
+        <div class="step" id="step3-bar"></div>
+      </div>
+      <div class="step-labels">
+        <span>Personal Info</span><span>OTP Verify</span><span>Done!</span>
+      </div>
+    </div>
+
+    <!-- STEP 1: PERSONAL INFO -->
+    <div id="step-1">
+      <div id="reg-alert"></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input class="form-control" id="reg-name" placeholder="Your full name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Age *</label>
+          <input class="form-control" id="reg-age" type="number" placeholder="25" min="1" max="120">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Date of Birth *</label>
+          <input class="form-control" id="reg-dob" type="date">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Gender *</label>
+          <select class="form-control form-select" id="reg-gender">
+            <option value="">Select gender</option>
+            <option>Male</option><option>Female</option><option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Phone Number *</label>
+          <input class="form-control" id="reg-phone" type="tel" placeholder="10-digit phone number">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Location / City *</label>
+          <input class="form-control" id="reg-location" placeholder="Your city">
+        </div>
+      </div>
+      <p style="font-size:0.85rem;margin-bottom:16px;">
+        Your initial password will be your date of birth in DDMMYYYY format.
+        For example, 10 December 2005 becomes 10122005.
+      </p>
+      <button class="btn btn-primary btn-block btn-lg" id="reg-btn" onclick="sendOTP()">
+        Send OTP →
+      </button>
+    </div>
+
+    <!-- STEP 2: OTP VERIFICATION -->
+    <div id="step-2" style="display:none;">
+      <div id="otp-alert"></div>
+      <div style="text-align:center;margin-bottom:24px;">
+        <div style="font-size:2.5rem;margin-bottom:12px;">📱</div>
+        <p>OTP sent to your registered phone number.</p>
+        {% if demo_tools %}<p style="font-size:0.82rem;color:var(--teal-dark);font-weight:600;margin-top:4px;">
+          ⚠️ Development mode: the OTP is shown in the server console window
+        </p>{% endif %}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Enter 6-digit OTP</label>
+        <input class="form-control" id="otp-input" placeholder="_ _ _ _ _ _"
+          maxlength="6" style="text-align:center;font-size:1.4rem;letter-spacing:8px;font-weight:700;">
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="otp-btn" onclick="verifyOTP()">
+        Verify OTP ✓
+      </button>
+      <div style="text-align:center;margin-top:16px;">
+        <button onclick="showStep(1)" class="btn btn-outline btn-sm">← Back</button>
+        <button onclick="sendOTP(true)" class="btn btn-outline btn-sm" style="margin-left:8px;">Resend OTP</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: SUCCESS -->
+    <div id="step-3" style="display:none;">
+      <div class="success-box">
+        <div class="success-icon">✓</div>
+        <h3>Registration Successful!</h3>
+        <p style="margin-top:8px;">Your account has been created. Save your Patient ID!</p>
+        <div class="patient-id-display">
+          <div class="label">Your Patient ID</div>
+          <div class="value" id="result-pid">–</div>
+        </div>
+        <div class="patient-id-display">
+          <div class="label">Your Initial Password (DOB in DDMMYYYY)</div>
+          <div class="value" id="result-password">–</div>
+        </div>
+        <div style="background:#fef3c7;border-radius:var(--radius);padding:16px;margin-bottom:20px;text-align:left;">
+          <p style="font-size:0.85rem;color:#92400e;">
+            <strong>⚠️ Important:</strong> Log in with your <strong>Patient ID</strong> and the
+            <strong>initial password shown above</strong>. Keep both private.
+          </p>
+        </div>
+        <a href="/login?type=patient" class="btn btn-primary btn-lg">Login Now →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/main.js"></script>
+<script>
+let registeredPhone = '';
+
+function showStep(n) {
+  for (let i = 1; i <= 3; i++) {
+    document.getElementById(`step-${i}`).style.display = i === n ? 'block' : 'none';
+    document.getElementById(`step${i}-bar`).classList.toggle('done', i <= n);
+  }
+}
+
+function showAlert(id, msg, type) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<div class="alert alert-${type}">${esc(msg)}</div>`;
+}
+
+async function sendOTP(resend = false) {
+  const name = document.getElementById('reg-name').value.trim();
+  const age = document.getElementById('reg-age').value.trim();
+  const dob = document.getElementById('reg-dob').value.trim();
+  const gender = document.getElementById('reg-gender').value;
+  const phone = document.getElementById('reg-phone').value.trim();
+  const location = document.getElementById('reg-location').value.trim();
+
+  if (!name || !age || !dob || !gender || !phone || !location) {
+    showAlert('reg-alert', 'All fields are required', 'error'); return;
+  }
+  if (phone.replace(/\D/g, '').length < 10) {
+    showAlert('reg-alert', 'Enter valid 10-digit phone number', 'error'); return;
+  }
+
+  const btn = document.getElementById('reg-btn');
+  setLoading(btn, true, 'Sending OTP...');
+  const res = await API.post('/api/auth/patient/register', { name, age, dob, gender, phone, location });
+  setLoading(btn, false);
+
+  if (res.success) {
+    registeredPhone = res.phone || phone;
+    showToast(res.message, 'success');
+    showStep(2);
+  } else {
+    showAlert('reg-alert', res.message, 'error');
+  }
+}
+
+async function verifyOTP() {
+  const otp = document.getElementById('otp-input').value.trim();
+  if (otp.length !== 6) { showAlert('otp-alert', 'Enter 6-digit OTP', 'error'); return; }
+
+  const btn = document.getElementById('otp-btn');
+  setLoading(btn, true, 'Verifying...');
+  const res = await API.post('/api/auth/patient/verify-otp', { phone: registeredPhone, otp });
+  setLoading(btn, false);
+
+  if (res.success) {
+    document.getElementById('result-pid').textContent = res.patient_id;
+    const [year, month, day] = document.getElementById('reg-dob').value.split('-');
+    document.getElementById('result-password').textContent = `${day}${month}${year}`;
+    showStep(3);
+    showToast('Account created successfully!', 'success');
+  } else {
+    showAlert('otp-alert', res.message, 'error');
+  }
+}
+</script>
+</body>
+</html>

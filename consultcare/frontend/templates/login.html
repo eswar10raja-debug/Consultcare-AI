@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login – ConsultCare</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+body { display:flex; min-height:100vh; flex-direction:column; }
+.login-wrapper {
+  flex:1; display:flex; align-items:center; justify-content:center;
+  padding: 40px 20px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #f0fdf4 100%);
+}
+.login-box {
+  background: white; border-radius: var(--radius-lg);
+  padding: 40px; width: 100%; max-width: 420px;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+}
+.login-logo {
+  text-align:center; margin-bottom:28px;
+}
+.login-logo .icon {
+  width:56px; height:56px; border-radius:16px;
+  background:var(--teal); color:white;
+  display:flex; align-items:center; justify-content:center;
+  font-size:24px; margin:0 auto 12px;
+}
+.login-logo h2 { font-size:1.6rem; margin-bottom:4px; }
+.tab-buttons {
+  display:flex; background:var(--gray-light); border-radius:10px;
+  padding:4px; margin-bottom:28px; gap:4px;
+}
+.tab-btn {
+  flex:1; padding:10px; border:none; border-radius:8px;
+  background:transparent; cursor:pointer;
+  font-family:'DM Sans',sans-serif; font-size:0.88rem; font-weight:600;
+  color:var(--gray); transition:all 0.2s;
+}
+.tab-btn.active { background:white; color:var(--teal); box-shadow:var(--shadow-sm); }
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+.divider {
+  text-align:center; position:relative; margin:20px 0;
+  color:var(--gray); font-size:0.82rem;
+}
+.divider::before {
+  content:''; position:absolute; top:50%; left:0; right:0;
+  height:1px; background:var(--border);
+}
+.divider span { background:white; padding:0 12px; position:relative; }
+</style>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <div class="logo-icon">⚕</div><span>ConsultCare</span>
+  </a>
+</nav>
+
+<div class="login-wrapper">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="icon">⚕</div>
+      <h2>Welcome Back</h2>
+      <p style="font-size:0.88rem">Sign in to ConsultCare</p>
+    </div>
+
+    <!-- TABS -->
+    <div class="tab-buttons">
+      <button class="tab-btn active" onclick="switchTab('patient')">👤 Patient</button>
+      <button class="tab-btn" onclick="switchTab('doctor')">🩺 Doctor</button>
+    </div>
+
+    <!-- PATIENT LOGIN -->
+    <div id="tab-patient" class="tab-content active">
+      <div id="patient-alert"></div>
+      <div class="form-group">
+        <label class="form-label">Patient ID</label>
+        <input class="form-control" id="pat-id" placeholder="e.g. PAT-20240101-AB12" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-control" id="pat-pass" type="password" placeholder="Enter your password" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="pat-login-btn" onclick="patientLogin()">
+        Sign In
+      </button>
+      <div class="divider"><span>or</span></div>
+      <a href="/register" class="btn btn-outline btn-block">New Patient? Register →</a>
+    </div>
+
+    <!-- DOCTOR LOGIN -->
+    <div id="tab-doctor" class="tab-content">
+      <div id="doctor-alert"></div>
+      <div class="form-group">
+        <label class="form-label">Doctor ID</label>
+        <input class="form-control" id="doc-id" placeholder="e.g. DOC01" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-control" id="doc-pass" type="password" placeholder="Enter password" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="doc-login-btn" onclick="doctorLogin()">
+        Sign In
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/main.js"></script>
+<script>
+// Auto-select tab from URL
+const urlType = new URLSearchParams(window.location.search).get('type');
+if (urlType === 'doctor') switchTab('doctor');
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='patient')||(i===1&&tab==='doctor')));
+  document.getElementById('tab-patient').classList.toggle('active', tab === 'patient');
+  document.getElementById('tab-doctor').classList.toggle('active', tab === 'doctor');
+}
+
+function showAlert(id, msg, type) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<div class="alert alert-${type}">${esc(msg)}</div>`;
+  setTimeout(() => el.innerHTML = '', 4000);
+}
+
+async function patientLogin() {
+  const btn = document.getElementById('pat-login-btn');
+  const patient_id = document.getElementById('pat-id').value.trim();
+  const password = document.getElementById('pat-pass').value;
+  if (!patient_id || !password) { showAlert('patient-alert', 'Please enter Patient ID and password', 'error'); return; }
+  setLoading(btn, true, 'Signing in...');
+  const res = await API.post('/api/auth/patient/login', { patient_id, password });
+  setLoading(btn, false);
+  if (res.success) {
+    showToast(res.message, 'success');
+    setTimeout(() => window.location.href = '/patient/dashboard', 800);
+  } else {
+    showAlert('patient-alert', res.message, 'error');
+  }
+}
+
+async function doctorLogin() {
+  const btn = document.getElementById('doc-login-btn');
+  const doctor_id = document.getElementById('doc-id').value.trim();
+  const password = document.getElementById('doc-pass').value;
+  if (!doctor_id || !password) { showAlert('doctor-alert', 'Please enter Doctor ID and password', 'error'); return; }
+  setLoading(btn, true, 'Signing in...');
+  const res = await API.post('/api/auth/doctor/login', { doctor_id, password });
+  setLoading(btn, false);
+  if (res.success) {
+    showToast(res.message, 'success');
+    setTimeout(() => window.location.href = '/doctor/dashboard', 800);
+  } else {
+    showAlert('doctor-alert', res.message, 'error');
+  }
+}
+
+// Enter key
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const activeTab = document.querySelector('.tab-content.active').id;
+    if (activeTab === 'tab-patient') patientLogin();
+    else doctorLogin();
+  }
+});
+</script>
+</body>
+</html>

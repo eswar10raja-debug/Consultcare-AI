@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doctor Dashboard – ConsultCare</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+.doctor-banner {
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 50%, var(--teal-dark) 100%);
+  border-radius: var(--radius-lg); padding: 28px 32px;
+  color: white; display: flex; align-items: center; gap: 24px;
+  margin-bottom: 28px; position: relative; overflow: hidden;
+}
+.doctor-banner::before { content:'🩺'; position:absolute; right:24px; top:50%; transform:translateY(-50%); font-size:6rem; opacity:0.08; }
+.doctor-avatar { width:72px; height:72px; border-radius:50%; background:rgba(255,255,255,0.2); border:3px solid rgba(255,255,255,0.4); display:flex; align-items:center; justify-content:center; font-size:2rem; flex-shrink:0; }
+.doctor-banner h2 { font-size:1.6rem; color:white; margin-bottom:4px; }
+.patient-search-result { background:var(--teal-pale); border-radius:var(--radius); padding:20px; border:1px solid var(--teal); margin-top:16px; }
+.consultation-panel { background:white; border-radius:var(--radius-lg); border:1px solid var(--border); overflow:hidden; }
+.consultation-tabs { display:flex; background:var(--gray-light); border-bottom:1px solid var(--border); }
+.consult-tab { flex:1; padding:14px; text-align:center; cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--gray); border:none; background:transparent; transition:all 0.2s; }
+.consult-tab.active { background:white; color:var(--teal); border-bottom:2px solid var(--teal); }
+.consult-pane { display:none; padding:24px; }
+.consult-pane.active { display:block; }
+.mic-btn { width:60px; height:60px; border-radius:50%; border:none; font-size:1.5rem; cursor:pointer; transition:all 0.2s; display:flex; align-items:center; justify-content:center; }
+.mic-btn.idle { background:var(--teal); color:white; }
+.mic-btn.recording { background:var(--red); color:white; animation:pulse 1s infinite; }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+.ai-panel { background:linear-gradient(135deg, var(--teal-pale), #f0fdf4); border-radius:var(--radius); padding:20px; border:1px solid var(--teal); margin-top:16px; }
+.ai-header { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+.ai-badge { background:var(--teal); color:white; padding:3px 10px; border-radius:100px; font-size:0.75rem; font-weight:700; }
+.medicine-row { display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:8px; align-items:center; margin-bottom:8px; }
+.medicine-row input { font-size:0.83rem; }
+@media(max-width:768px) { .medicine-row { grid-template-columns:1fr 1fr; } }
+.apt-action-row { display:flex; gap:8px; flex-wrap:wrap; }
+.record-mini { padding:12px; background:var(--teal-pale); border-radius:8px; margin-bottom:8px; border-left:3px solid var(--teal); }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/" class="nav-brand"><div class="logo-icon">⚕</div><span>ConsultCare</span></a>
+  <div class="nav-links">
+    <span id="nav-name" style="font-size:0.88rem;color:var(--gray)"></span>
+    <button class="btn btn-outline btn-sm" onclick="logout()">Logout</button>
+  </div>
+</nav>
+
+<div class="dashboard-layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Dashboard</div>
+      <a href="#" class="sidebar-link active" onclick="showSection('overview')"><span class="icon">🏠</span>Overview</a>
+      <a href="#" class="sidebar-link" onclick="showSection('profile')"><span class="icon">👨‍⚕️</span>My Profile</a>
+      <a href="#" class="sidebar-link" onclick="showSection('appointments')"><span class="icon">📅</span>Appointments</a>
+      <a href="#" class="sidebar-link" onclick="showSection('availability')"><span class="icon">🕐</span>Availability</a>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Consultation</div>
+      <a href="#" class="sidebar-link" onclick="showSection('patient-lookup')"><span class="icon">🔍</span>Patient Lookup</a>
+      <a href="#" class="sidebar-link" onclick="showSection('consultation')"><span class="icon">💬</span>Start Consultation</a>
+      <a href="#" class="sidebar-link" onclick="showSection('prescriptions')"><span class="icon">💊</span>Prescriptions</a>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- ── OVERVIEW ── -->
+    <section id="sec-overview">
+      <div id="doctor-banner-area"></div>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><span class="card-title">Recent Notifications</span></div>
+        <div class="card-body" id="doc-notifications"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Today's Appointments</span>
+          <button class="btn btn-primary btn-sm" onclick="showSection('appointments')">View All</button>
+        </div>
+        <div class="card-body" id="today-apts" style="padding:0"></div>
+      </div>
+    </section>
+
+    <!-- ── PROFILE ── -->
+    <section id="sec-profile" style="display:none">
+      <div class="page-header"><h2>My Profile</h2><p>Doctor information</p></div>
+      <div class="card" style="max-width:600px"><div class="card-body" id="doctor-profile-details"></div></div>
+    </section>
+
+    <!-- ── APPOINTMENTS ── -->
+    <section id="sec-appointments" style="display:none">
+      <div class="page-header"><h2>Appointments</h2><p>Manage patient appointments</p></div>
+      <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+        <button class="btn btn-sm btn-outline" onclick="loadDoctorAppointments('')">All</button>
+        <button class="btn btn-sm btn-primary" onclick="loadDoctorAppointments('pending')">Pending</button>
+        <button class="btn btn-sm btn-success" onclick="loadDoctorAppointments('confirmed')">Confirmed</button>
+        <button class="btn btn-sm btn-outline" onclick="loadDoctorAppointments('completed')">Completed</button>
+      </div>
+      <div class="card"><div class="card-body" id="doctor-apts-list" style="padding:16px;"></div></div>
+    </section>
+
+    <!-- ── AVAILABILITY ── -->
+    <section id="sec-availability" style="display:none">
+      <div class="page-header"><h2>Availability Schedule</h2><p>Set your working hours</p></div>
+      <div class="card" style="max-width:560px">
+        <div class="card-body" id="availability-form"></div>
+      </div>
+    </section>
+
+    <!-- ── PATIENT LOOKUP ── -->
+    <section id="sec-patient-lookup" style="display:none">
+      <div class="page-header"><h2>Patient Lookup</h2><p>View patient details and history</p></div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body">
+          <div style="display:flex;gap:10px">
+            <input class="form-control" id="lookup-pid" placeholder="Enter Patient ID (e.g. PAT01)">
+            <button class="btn btn-primary" onclick="lookupPatient()">Search</button>
+          </div>
+        </div>
+      </div>
+      <div id="patient-lookup-result"></div>
+    </section>
+
+    <!-- ── CONSULTATION ── -->
+    <section id="sec-consultation" style="display:none">
+      <div class="page-header"><h2>Start Consultation</h2><p>AI-assisted diagnosis and prescription</p></div>
+
+      <!-- Step 1: Select Patient -->
+      <div class="card" style="margin-bottom:16px" id="consult-patient-step">
+        <div class="card-header"><span class="card-title">Step 1: Patient Details</span></div>
+        <div class="card-body">
+          <div style="display:flex;gap:10px">
+            <input class="form-control" id="consult-pid" placeholder="Patient ID">
+            <button class="btn btn-primary" onclick="loadConsultPatient()">Load Patient</button>
+          </div>
+          <div id="consult-patient-info" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: Consultation Input -->
+
+      <!-- Offline consultation banner -->
+      <div id="offline-consult-banner" style="display:none;background:linear-gradient(135deg,#e8f5e9,#f1f8e9);border:1.5px solid #66bb6a;border-radius:10px;padding:14px 18px;margin-bottom:16px;align-items:center;gap:12px">
+        <div style="font-size:1.6rem">🏥</div>
+        <div style="flex:1">
+          <div style="font-weight:700;color:#2e7d32;font-size:0.95rem">Offline (In-Person) Consultation</div>
+          <div style="font-size:0.82rem;color:#558b2f;margin-top:2px">
+            Recording supports <strong>Tamil + English mixed speech</strong>.
+            Chat &amp; video are hidden — only voice recording is active.
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+            <span style="font-size:0.72rem;background:#c8e6c9;color:#1b5e20;padding:2px 8px;border-radius:12px;font-weight:600">🇮🇳 ta-IN</span>
+            <span style="font-size:0.72rem;background:#c8e6c9;color:#1b5e20;padding:2px 8px;border-radius:12px;font-weight:600">🇬🇧 en-IN</span>
+            <span style="font-size:0.72rem;background:#c8e6c9;color:#1b5e20;padding:2px 8px;border-radius:12px;font-weight:600">🔀 Tanglish</span>
+          </div>
+        </div>
+        <div id="offline-rec-indicator" style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:0.8rem;color:#c62828;font-weight:600;white-space:nowrap">
+          <span style="width:8px;height:8px;background:#f44336;border-radius:50%;display:inline-block;animation:blink 1s step-start infinite"></span> LIVE REC
+        </div>
+      </div>
+
+      <!-- Online-only tools (chat video etc) -->
+      <div id="online-consult-tools" style="margin-bottom:12px;display:none">
+        <div style="background:var(--teal-pale);border:1px solid var(--teal);border-radius:8px;padding:12px 16px;font-size:0.83rem;color:var(--teal-dark);margin-bottom:12px">
+          🌐 <strong>Online Consultation</strong>
+          <span id="lk-status" style="float:right;font-weight:700">Not connected</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn btn-primary btn-sm" onclick="startDoctorCall('video')">Start Video Call</button>
+          <button class="btn btn-outline btn-sm" onclick="startDoctorCall('audio')">Start Audio Call</button>
+          <button class="btn btn-outline btn-sm" id="lk-mute" onclick="toggleDoctorMic()">Mute Microphone</button>
+          <button class="btn btn-outline btn-sm" id="lk-camera" onclick="toggleDoctorCamera()">Camera Off</button>
+          <button class="btn btn-danger btn-sm" onclick="endDoctorCall()">End Call</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+          <div id="lk-local-video" style="aspect-ratio:16/9;background:#111;border-radius:8px;overflow:hidden"></div>
+          <div id="lk-remote-video" style="aspect-ratio:16/9;background:#111;border-radius:8px;overflow:hidden"></div>
+          <div id="lk-remote-audio"></div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-header"><span class="card-title">Real-time Consultation Chat</span></div>
+          <div class="card-body">
+            <div id="lk-chat" class="chat-container" style="height:180px"></div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <input class="form-control" id="lk-chat-input" placeholder="Message patient..." onkeydown="if(event.key==='Enter')consultCall.sendMessage()">
+              <button class="btn btn-primary" onclick="consultCall.sendMessage()">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="consultation-panel">
+        <div class="consultation-tabs">
+          <button class="consult-tab active" onclick="switchConsultTab('chat')">💬 Chat</button>
+          <button class="consult-tab" onclick="switchConsultTab('speech')">🎤 Speech</button>
+          <button class="consult-tab" onclick="switchConsultTab('manual')">✏️ Manual</button>
+        </div>
+
+        <!-- CHAT TAB -->
+        <div class="consult-pane active" id="pane-chat">
+          <div class="chat-container" id="consult-chat"></div>
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <input class="form-control" id="chat-input" placeholder="Type consultation notes..." onkeydown="if(event.key==='Enter')sendChatMsg()">
+            <button class="btn btn-primary" onclick="sendChatMsg()">Send</button>
+          </div>
+          <button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="analyzeChat()">🤖 Analyze with AI</button>
+        </div>
+
+        <!-- SPEECH TAB -->
+        <div class="consult-pane" id="pane-speech">
+
+          <!-- Language selector row -->
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+            <div>
+              <div style="font-size:0.78rem;font-weight:700;color:var(--gray);letter-spacing:.05em;margin-bottom:6px">LANGUAGE MODE</div>
+              <div style="display:flex;gap:6px" id="lang-selector">
+                <button class="lang-btn active" data-lang="both"    onclick="setConsultLang('both')">🌐 Tamil + English</button>
+                <button class="lang-btn"         data-lang="english" onclick="setConsultLang('english')">🇬🇧 English only</button>
+                <button class="lang-btn"         data-lang="tamil"   onclick="setConsultLang('tamil')">🇮🇳 Tamil only</button>
+              </div>
+            </div>
+            <div id="rec-lang-label" style="font-size:0.78rem;font-weight:700;padding:4px 12px;border-radius:20px;background:#e3f2fd;color:#1565c0;display:none">🇬🇧 English / Mixed</div>
+          </div>
+
+          <!-- Mic + status row -->
+          <div style="display:flex;align-items:center;gap:20px;margin-bottom:18px">
+            <button class="mic-btn idle" id="mic-btn" onclick="toggleRecording()" title="Start / stop recording">🎤</button>
+            <div style="flex:1">
+              <div id="recording-status" style="font-weight:700;color:var(--navy);font-size:1rem">Press to start recording</div>
+              <div style="font-size:0.8rem;color:var(--gray);margin-top:2px" id="rec-hint">Speak in Tamil, English, or both — recording will transcribe automatically.</div>
+              <!-- Live waveform bars -->
+              <div id="waveform" style="display:none;align-items:flex-end;gap:2px;height:24px;margin-top:8px">
+                <span class="wave-bar" style="--d:0.0s"></span><span class="wave-bar" style="--d:0.15s"></span>
+                <span class="wave-bar" style="--d:0.3s"></span><span class="wave-bar" style="--d:0.45s"></span>
+                <span class="wave-bar" style="--d:0.2s"></span><span class="wave-bar" style="--d:0.05s"></span>
+                <span class="wave-bar" style="--d:0.35s"></span><span class="wave-bar" style="--d:0.1s"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transcript area -->
+          <div class="form-group" style="position:relative">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <label class="form-label" style="margin:0">Transcribed Consultation Notes</label>
+              <span id="transcript-word-count" style="font-size:0.75rem;color:var(--gray)">0 words recorded</span>
+            </div>
+            <textarea class="form-control" id="speech-transcript" rows="6"
+              placeholder="Your voice will appear here in real time. You can also type or paste notes directly."
+              oninput="_syncWordCount(this.value)"
+              style="font-size:0.93rem;line-height:1.6"></textarea>
+            <button onclick="document.getElementById('speech-transcript').value='';_syncWordCount('')"
+              style="position:absolute;top:32px;right:8px;background:none;border:none;cursor:pointer;color:var(--gray);font-size:0.75rem;padding:2px 4px"
+              title="Clear transcript">✕ clear</button>
+          </div>
+
+          <!-- Action buttons -->
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+            {% if demo_tools %}<button class="btn btn-outline" onclick="simulateSpeech()" id="simulate-btn" title="Development only: fills in a sample transcript. Never use with real patients.">🎭 Simulate (Demo)</button>{% endif %}
+            <button class="btn btn-primary" onclick="analyzeSpeech()" id="analyze-speech-btn">🤖 Analyze with AI</button>
+          </div>
+
+          <!-- NLP Insights panel — shown after /speech/process returns -->
+          <div id="nlp-insights" style="display:none;margin-top:16px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden">
+            <div style="background:#f8fafc;padding:10px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--navy);letter-spacing:.05em">🧠 NLP PROCESSING RESULT</div>
+              <div id="nlp-lang-badge" style="font-size:0.75rem;font-weight:700;padding:3px 10px;border-radius:12px;background:#e0f2fe;color:#0369a1"></div>
+            </div>
+            <div style="padding:14px 16px">
+              <div style="font-size:0.78rem;font-weight:600;color:var(--gray);margin-bottom:6px">NORMALIZED TEXT (sent to AI)</div>
+              <div id="nlp-normalized-text" style="font-size:0.85rem;color:#334155;background:#f8fafc;border-radius:6px;padding:10px;line-height:1.6;max-height:80px;overflow-y:auto;white-space:pre-wrap"></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" id="nlp-symptom-preview"></div>
+            </div>
+          </div>
+
+          <div style="font-size:0.75rem;color:var(--gray);margin-top:10px" id="speech-support-note">
+            ⚡ Uses browser speech recognition (Chrome / Edge recommended). Handles Tamil + English + mixed speech.
+          </div>
+        </div>
+
+        <!-- MANUAL SYMPTOMS TAB -->
+        <div class="consult-pane" id="pane-manual">
+          <p style="margin-bottom:16px">Manually enter or select patient symptoms.</p>
+          <div class="form-group">
+            <label class="form-label">Add Symptom</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input class="form-control" id="manual-sym-input" placeholder="Type symptom (e.g. fever, headache)" style="flex:1;min-width:200px"
+                onkeydown="if(event.key==='Enter')addManualSymptom()">
+              <button class="btn btn-primary" onclick="addManualSymptom()">Add</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Quick Select Common Symptoms</label>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              ${['fever','cough','headache','body_pain','nausea','vomiting','fatigue','diarrhea',
+                 'chest_pain','shortness_of_breath','sore_throat','dizziness','rash','joint_pain',
+                 'abdominal_pain','back_pain','loss_of_appetite','frequent_urination'].map(s=>
+                `<button class="btn btn-sm btn-outline" data-s="${esc(s)}" onclick="quickAddSymptom(this.dataset.s)">${esc(s.replace(/_/g,' '))}</button>`
+              ).join('')}
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Selected Symptoms</label>
+            <div class="symptom-tags" id="manual-sym-tags"></div>
+            <input type="hidden" id="manual-sym-data">
+          </div>
+          <button class="btn btn-primary" onclick="analyzeManual()">🤖 Predict Disease</button>
+        </div>
+      </div>
+
+      <!-- AI RESULTS -->
+      <div class="ai-panel" id="ai-results" style="display:none;margin-top:20px">
+        <div class="ai-header">
+          <span style="font-size:1.1rem">🤖</span>
+          <span style="font-weight:700;color:var(--navy)">AI Disease Prediction</span>
+          <span class="ai-badge" id="ai-model-badge">Stage 1 · Random Forest</span>
+          <span id="ai-lang-badge" style="display:none;font-size:0.72rem;font-weight:700;padding:3px 10px;border-radius:12px;margin-left:auto"></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div>
+            <div style="font-size:0.82rem;font-weight:600;color:var(--gray);margin-bottom:10px">DETECTED SYMPTOMS</div>
+            <div class="symptom-tags" id="ai-symptoms-display"></div>
+          </div>
+          <div>
+            <div style="font-size:0.82rem;font-weight:600;color:var(--gray);margin-bottom:10px">RECENT PATIENT HISTORY</div>
+            <div class="symptom-tags" id="ai-past-symptoms"></div>
+          </div>
+        </div>
+        <div style="margin-top:16px">
+          <div style="font-size:0.82rem;font-weight:600;color:var(--gray);margin-bottom:10px">TOP MODEL SUGGESTIONS (select one)</div>
+          <div id="predictions-list"></div>
+          <div id="ai-review-notes" style="margin-top:10px"></div>
+          <div id="ai-score-note" style="font-size:.75rem;color:var(--gray);margin-top:8px"></div>
+        </div>
+        <div style="margin-top:16px;display:flex;gap:10px">
+          <button class="btn btn-primary" id="gen-rx-btn" onclick="generatePrescription()" disabled>📋 Generate Prescription Draft</button>
+          <button class="btn btn-outline" onclick="clearAI()">Clear</button>
+        </div>
+      </div>
+
+      <!-- PRESCRIPTION EDITOR -->
+      <div class="card" id="rx-editor" style="display:none;margin-top:20px">
+        <div class="card-header">
+          <span class="card-title">Prescription Editor</span>
+          <span style="font-size:0.82rem;color:var(--gray)">AI-generated draft — edit before saving</span>
+        </div>
+        <div class="card-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+            <div><div class="form-label">Patient</div><div style="font-weight:600" id="rx-patient-name">–</div></div>
+            <div><div class="form-label">Disease</div><div style="font-weight:600;color:var(--teal)" id="rx-disease-display">–</div></div>
+          </div>
+          <div style="margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <span class="form-label">Medicines</span>
+              <button class="btn btn-sm btn-outline" onclick="addMedicineRow()">+ Add Medicine</button>
+            </div>
+            <div style="font-size:0.75rem;color:var(--gray);display:grid;grid-template-columns:1fr 1fr 1fr 1fr 40px;gap:8px;padding:4px 0;font-weight:600">
+              <span>Medicine Name</span><span>Dosage</span><span>Duration</span><span>Instructions</span><span></span>
+            </div>
+            <div id="medicines-editor"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">General Instructions</label>
+            <textarea class="form-control" id="rx-instructions" rows="3"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Consultation Notes</label>
+            <textarea class="form-control" id="rx-notes" rows="2" placeholder="Optional consultation summary..."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Consultation Mode</label>
+            <select class="form-control form-select" id="rx-mode">
+              <option value="offline">Offline (In-person)</option>
+              <option value="online">Online (Video)</option>
+              <option value="chat">Online (Chat)</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:10px">
+            <button class="btn btn-success btn-lg" id="save-rx-btn" onclick="savePrescription()">✓ Save & Finalize</button>
+            <button class="btn btn-outline" onclick="document.getElementById('rx-editor').style.display='none'">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PRESCRIPTIONS LIST ── -->
+    <section id="sec-prescriptions" style="display:none">
+      <div class="page-header"><h2>Saved Prescriptions</h2><p>All prescriptions you've issued</p></div>
+      <div id="doc-rx-list"></div>
+    </section>
+
+  </main>
+</div>
+
+<script src="/static/js/main.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+<script src="/static/js/online_consultation.js"></script>
+<script>
+let doctorData = null;
+let currentConsultPatient = null;
+let selectedDisease = '';
+let selectedSymptoms = [];
+let chatMessages = [];
+let isRecording = false;
+let symptomMgr = null;
+
+// Socket.IO
+const socket = io();
+const consultCall = new ConsultCareCall({
+  role: 'doctor',
+  statusId: 'lk-status',
+  chatId: 'lk-chat',
+  chatInputId: 'lk-chat-input',
+  doctorChatId: 'consult-chat',
+  localVideoId: 'lk-local-video',
+  remoteVideoId: 'lk-remote-video',
+  remoteAudioId: 'lk-remote-audio'
+});
+
+async function startDoctorCall(mode) {
+  if (!window._currentAptId) { showToast('Select a confirmed online appointment first.', 'warning'); return; }
+  await consultCall.start(window._currentAptId, mode);
+}
+async function toggleDoctorMic() {
+  await consultCall.toggleMicrophone();
+  document.getElementById('lk-mute').textContent = consultCall.muted ? 'Unmute Microphone' : 'Mute Microphone';
+}
+async function toggleDoctorCamera() {
+  await consultCall.toggleCamera();
+  document.getElementById('lk-camera').textContent = consultCall.cameraEnabled ? 'Camera On' : 'Camera Off';
+}
+async function endDoctorCall() { await consultCall.end(); }
+
+async function init() {
+  const session = await checkSession();
+  if (!session || session.user_type !== 'doctor') {
+    window.location.href = '/login?type=doctor'; return;
+  }
+  document.getElementById('nav-name').textContent = 'Dr. ' + session.user_name;
+  await loadDoctorProfile();
+  await loadOverview();
+  symptomMgr = new SymptomTagManager('manual-sym-tags', 'manual-sym-data');
+  renderAvailabilityForm();
+}
+
+function showSection(name) {
+  document.querySelectorAll('main > section').forEach(s => s.style.display = 'none');
+  document.getElementById(`sec-${name}`).style.display = 'block';
+  document.querySelectorAll('.sidebar-link').forEach(l => l.classList.toggle('active', l.getAttribute('onclick')?.includes(name)));
+  if (name === 'appointments') loadDoctorAppointments('');
+  if (name === 'prescriptions') loadDoctorPrescriptions();
+  // When navigating to consultation directly from sidebar (no explicit mode), reset to online UI
+  if (name === 'consultation' && !window._consultModeSetByButton) {
+    window._consultMode = 'online';
+    applyConsultationMode('online');
+  }
+  window._consultModeSetByButton = false;
+}
+
+// ── PROFILE ─────────────────────────────────────────
+async function loadDoctorProfile() {
+  const res = await API.get('/api/doctors/profile');
+  if (!res.success) { window.location.href = '/login'; return; }
+  doctorData = res.doctor;
+  document.getElementById('doctor-banner-area').innerHTML = `
+    <div class="doctor-banner">
+      <div class="doctor-avatar">👨‍⚕️</div>
+      <div>
+        <h2>Dr. ${esc(doctorData.name)}</h2>
+        <p>${esc(doctorData.specialization)} · ID: <strong style="color:white">${esc(doctorData.doctor_id)}</strong></p>
+        <div class="profile-meta" style="display:flex;gap:20px;margin-top:12px;flex-wrap:wrap">
+          <div class="profile-meta-item"><strong style="color:white">${esc(doctorData.location)}</strong><span style="color:rgba(255,255,255,.6);font-size:.78rem">Location</span></div>
+          <div class="profile-meta-item"><strong style="color:white">${esc(doctorData.experience)} yrs</strong><span style="color:rgba(255,255,255,.6);font-size:.78rem">Experience</span></div>
+          <div class="profile-meta-item"><strong style="color:white">${doctorData.rating_count ? '★ ' + esc(doctorData.rating) : 'New'}</strong><span style="color:rgba(255,255,255,.6);font-size:.78rem">Rating</span></div>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('doctor-profile-details').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      ${[['Doctor ID',doctorData.doctor_id],['Name','Dr. '+doctorData.name],['Specialization',doctorData.specialization],
+         ['Gender',doctorData.gender],['Phone',doctorData.phone],['Location',doctorData.location],
+         ['Experience',doctorData.experience+' years'],['Rating', doctorData.rating_count ? '★ '+doctorData.rating+' ('+doctorData.rating_count+' reviews)' : 'No ratings yet']
+      ].map(([l,v])=>`<div style="padding:14px;background:var(--teal-pale);border-radius:8px"><div style="font-size:.75rem;color:var(--gray);font-weight:600;text-transform:uppercase">${esc(l)}</div><div style="font-size:1rem;font-weight:600;color:var(--navy);margin-top:3px">${esc(v)}</div></div>`).join('')}
+    </div>`;
+}
+
+async function loadDoctorNotifications() {
+  const el = document.getElementById('doc-notifications');
+  const res = await API.get('/api/doctors/notifications');
+  const list = (res.success && res.notifications) || [];
+  el.innerHTML = list.length
+    ? list.slice(0, 8).map(n => `
+        <div class="notification-item ${n.read ? '' : 'unread'}">
+          <div class="notification-icon">🔔</div>
+          <div>
+            <div style="font-size:0.88rem;color:var(--navy)">${esc(n.message)}</div>
+            <div style="font-size:0.75rem;color:var(--gray);margin-top:4px">${esc(formatDateTime(n.created_at))}</div>
+          </div>
+        </div>`).join('')
+    : '<div class="empty-state"><p>No notifications yet</p></div>';
+}
+
+async function loadOverview() {
+  loadDoctorNotifications();
+  const res = await API.get('/api/doctors/appointments');
+  const apts = res.appointments || [];
+  const today = new Date().toLocaleDateString('en-CA'); // local date, YYYY-MM-DD
+  const todayApts = apts.filter(a => a.date === today);
+  const pending = apts.filter(a => a.status === 'pending');
+  const confirmed = apts.filter(a => a.status === 'confirmed');
+
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card"><div class="stat-icon teal">📅</div><div><div class="stat-value">${todayApts.length}</div><div class="stat-label">Today's Appointments</div></div></div>
+    <div class="stat-card"><div class="stat-icon orange">⏳</div><div><div class="stat-value">${pending.length}</div><div class="stat-label">Pending Requests</div></div></div>
+    <div class="stat-card"><div class="stat-icon green">✅</div><div><div class="stat-value">${confirmed.length}</div><div class="stat-label">Confirmed</div></div></div>
+    <div class="stat-card"><div class="stat-icon purple">📋</div><div><div class="stat-value">${apts.length}</div><div class="stat-label">Total Appointments</div></div></div>`;
+
+  const el = document.getElementById('today-apts');
+  if (!todayApts.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📅</div><p>No appointments today</p></div>';
+  } else {
+    el.innerHTML = `<div class="table-wrapper"><table class="table">
+      <thead><tr><th>Patient</th><th>Time</th><th>Mode</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${todayApts.map(a=>`<tr>
+        <td><strong>${esc(a.patient_name||a.patient_id)}</strong><br><small style="color:var(--gray)">${esc(a.patient_id)}</small></td>
+        <td>${esc(a.time)}</td>
+        <td><span class="badge badge-teal">${esc(a.mode)}</span></td>
+        <td>${statusBadge(a.status)}</td>
+        <td class="apt-action-row">
+          ${a.status==='pending'?`<button class="btn btn-sm btn-success" onclick="updateApt('${esc(a.appointment_id)}','confirmed')">✓ Accept</button><button class="btn btn-sm btn-danger" onclick="updateApt('${esc(a.appointment_id)}','rejected')">✕</button>`:''}
+          ${a.status==='confirmed'?`<button class="btn btn-sm btn-primary" onclick="startConsultation('${esc(a.patient_id)}','${esc(a.appointment_id)}','${esc(a.mode)}')">▶ Start</button>`:''}
+        </td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+}
+
+// ── APPOINTMENTS ─────────────────────────────────────
+async function loadDoctorAppointments(status) {
+  const res = await API.get(`/api/doctors/appointments${status?'?status='+status:''}`);
+  const el = document.getElementById('doctor-apts-list');
+  if (!res.success || !res.appointments.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📅</div><p>No appointments found</p></div>'; return;
+  }
+  el.innerHTML = `<div class="table-wrapper"><table class="table">
+    <thead><tr><th>Patient</th><th>Date</th><th>Time</th><th>Mode</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${res.appointments.map(a=>`<tr>
+      <td><strong>${esc(a.patient_name||a.patient_id)}</strong><br><small style="color:var(--gray)">${esc(a.patient_id)}</small></td>
+      <td>${formatDate(a.date)}</td><td>${esc(a.time)}</td>
+      <td><span class="badge badge-teal">${esc(a.mode)}</span></td>
+      <td style="max-width:150px;font-size:.8rem">${esc(a.reason||'–')}</td>
+      <td>${statusBadge(a.status)}</td>
+      <td><div style="display:flex;gap:4px;flex-wrap:wrap">
+        ${a.status==='pending'?`<button class="btn btn-sm btn-success" onclick="updateApt('${esc(a.appointment_id)}','confirmed')">✓</button><button class="btn btn-sm btn-danger" onclick="updateApt('${esc(a.appointment_id)}','rejected')">✕</button>`:''}
+        ${a.status==='confirmed'?`<button class="btn btn-sm btn-primary" onclick="startConsultation('${esc(a.patient_id)}','${esc(a.appointment_id)}','${esc(a.mode)}')">▶ Consult</button>`:''}
+        <button class="btn btn-sm btn-outline" onclick="loadConsultPatientById('${esc(a.patient_id)}')">👁</button>
+      </div></td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+async function updateApt(id, status) {
+  const res = await API.put(`/api/doctors/appointments/${id}`, { status });
+  showToast(res.message, res.success ? 'success' : 'error');
+  if (res.success) { loadDoctorAppointments(''); loadOverview(); }
+}
+
+// ── AVAILABILITY ─────────────────────────────────────
+function renderAvailabilityForm() {
+  const days = ['monday','tuesday','wednesday','thursday','friday','saturday'];
+  const defaultSlots = ['09:00','10:00','11:00','12:00','14:00','15:00','16:00','17:00'];
+  const avail = doctorData?.availability || {};
+  document.getElementById('availability-form').innerHTML = `
+    ${days.map(day=>`
+    <div style="margin-bottom:16px">
+      <div style="font-weight:600;color:var(--navy);text-transform:capitalize;margin-bottom:8px">${day}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${defaultSlots.map(slot=>`
+        <label style="cursor:pointer;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" data-day="${day}" data-slot="${slot}"
+            ${(avail[day]||[]).includes(slot)?'checked':''}>
+          <span style="font-size:.83rem">${slot}</span>
+        </label>`).join('')}
+      </div>
+    </div>`).join('')}
+    <button class="btn btn-primary" onclick="saveAvailability()">Save Schedule</button>`;
+}
+
+async function saveAvailability() {
+  const availability = {};
+  document.querySelectorAll('[data-day][data-slot]:checked').forEach(cb => {
+    const day = cb.dataset.day;
+    if (!availability[day]) availability[day] = [];
+    availability[day].push(cb.dataset.slot);
+  });
+  const res = await API.put('/api/doctors/availability', { availability });
+  showToast(res.message, res.success ? 'success' : 'error');
+}
+
+// ── PATIENT LOOKUP ───────────────────────────────────
+async function lookupPatient() {
+  const pid = document.getElementById('lookup-pid').value.trim().toUpperCase();
+  if (!pid) { showToast('Enter a Patient ID', 'warning'); return; }
+  const res = await API.get(`/api/doctors/patient/${pid}`);
+  const el = document.getElementById('patient-lookup-result');
+  if (!res.success) { el.innerHTML = `<div class="alert alert-error">${esc(res.message)}</div>`; return; }
+  const p = res.patient;
+  el.innerHTML = `
+    <div class="patient-search-result">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+        <div>
+          <div style="font-size:1.2rem;font-weight:700;color:var(--navy)">${esc(p.name)}</div>
+          <div style="font-size:.85rem;color:var(--gray)">${esc(p.patient_id)} · ${esc(p.age)} yrs · ${esc(p.gender)} · ${esc(p.phone)}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="startConsultation('${esc(p.patient_id)}','','offline')">Start Consultation</button>
+      </div>
+      <div style="font-weight:600;color:var(--navy);margin-bottom:8px">Medical History (${res.records.length} records)</div>
+      ${res.records.length ? res.records.map(r=>`
+        <div class="record-mini">
+          <div style="display:flex;justify-content:space-between">
+            <strong>${esc(r.disease)}</strong>
+            <span style="font-size:.78rem;color:var(--gray)">${formatDate(r.date)}</span>
+          </div>
+          <div style="font-size:.8rem;color:var(--gray);margin-top:2px">Dr. ${esc(r.doctor_name)} · ${esc(r.consultation_mode)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${(r.symptoms||[]).map(s=>`<span class="record-sym">${esc(s.replace(/_/g,' '))}</span>`).join('')}</div>
+        </div>`).join('') : '<p style="color:var(--gray);font-size:.85rem">No medical history found</p>'}
+    </div>`;
+}
+
+async function loadConsultPatientById(pid) {
+  document.getElementById('consult-pid').value = pid;
+  await loadConsultPatient();
+}
+
+async function loadConsultPatient(preserveCurrentApt = false) {
+  const pid = document.getElementById('consult-pid').value.trim().toUpperCase();
+  if (!pid) { showToast('Enter Patient ID', 'warning'); return; }
+  const res = await API.get(`/api/doctors/patient/${pid}`);
+  if (!res.success) { showToast(res.message, 'error'); return; }
+  currentConsultPatient = res;
+  const p = res.patient;
+  document.getElementById('consult-patient-info').innerHTML = `
+    <div style="display:flex;align-items:center;gap:16px;background:var(--teal-pale);padding:16px;border-radius:var(--radius);border:1px solid var(--teal)">
+      <div style="width:48px;height:48px;border-radius:50%;background:var(--teal);color:white;display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex-shrink:0">👤</div>
+      <div>
+        <div style="font-weight:700;color:var(--navy)">${esc(p.name)}</div>
+        <div style="font-size:.83rem;color:var(--gray)">${esc(p.patient_id)} · ${esc(p.age)} yrs · ${esc(p.gender)}</div>
+        <div style="font-size:.8rem;color:var(--teal-dark);margin-top:2px">${res.records.length} past records found</div>
+      </div>
+      <span class="badge badge-green" style="margin-left:auto">Patient Loaded ✓</span>
+    </div>`;
+  showToast(`Patient ${esc(p.name)} loaded`, 'success');
+  // Pre-populate consult appointment ID if available
+  if (!preserveCurrentApt && res.appointments && res.appointments.length) {
+    const latest = res.appointments.find(a => a.status === 'confirmed');
+    if (latest) window._currentAptId = latest.appointment_id;
+  }
+}
+
+function startConsultation(pid, aptId, mode) {
+  window._currentAptId = aptId;
+  window._consultMode = mode || 'offline';
+  window._consultModeSetByButton = true;
+  document.getElementById('consult-pid').value = pid;
+  loadConsultPatient(true);
+  showSection('consultation');
+  applyConsultationMode(window._consultMode);
+}
+
+function applyConsultationMode(mode) {
+  const isOffline = (mode === 'offline');
+  const tabBar = document.querySelector('.consultation-tabs');
+  const tabs = tabBar ? tabBar.querySelectorAll('button') : [];
+  const chatTab   = tabs[0];
+  const speechTab = tabs[1];
+  const manualTab = tabs[2];
+  const offlineBanner = document.getElementById('offline-consult-banner');
+  const onlineTools   = document.getElementById('online-consult-tools');
+
+  if (isOffline) {
+    // Offline: hide Chat tab, keep Speech + Manual
+    if (chatTab)   chatTab.style.display   = 'none';
+    if (speechTab) speechTab.style.display = '';
+    if (manualTab) manualTab.style.display = '';
+
+    if (offlineBanner) {
+      offlineBanner.style.cssText = [
+        'display:flex!important',
+        'background:linear-gradient(135deg,#e8f5e9,#f1f8e9)',
+        'border:1.5px solid #66bb6a',
+        'border-radius:10px',
+        'padding:14px 18px',
+        'margin-bottom:16px',
+        'align-items:center',
+        'gap:12px'
+      ].join(';');
+    }
+    if (onlineTools) onlineTools.style.display = 'none';
+
+    // Lock prescription mode to offline
+    const rxMode = document.getElementById('rx-mode');
+    if (rxMode) {
+      rxMode.value = 'offline';
+      const fg = rxMode.closest('.form-group');
+      if (fg) fg.style.display = 'none';
+    }
+
+    // Default language: Tamil + English
+    _consultLang = 'both';
+    document.querySelectorAll('.lang-btn').forEach(b =>
+      b.classList.toggle('active', b.dataset.lang === 'both'));
+
+    switchConsultTab('speech');
+
+    // Auto-start recording after DOM settles
+    setTimeout(() => {
+      if (!speechRecognitionActive) {
+        const started = startSpeechRecognition('speech-transcript', function(text) {
+          _syncWordCount(text);
+        }, _consultLang);
+        if (started) {
+          speechRecognitionActive = true;
+          _setRecordingUI(true);
+          showToast('🎤 Recording started — speak in Tamil, English, or both', 'info');
+        } else {
+          showToast('🎤 Click the mic button to begin recording', 'info');
+        }
+      }
+    }, 700);
+
+  } else {
+    // Online: show all tabs
+    if (chatTab)   chatTab.style.display   = '';
+    if (speechTab) speechTab.style.display = '';
+    if (manualTab) manualTab.style.display = '';
+
+    if (offlineBanner) offlineBanner.style.display = 'none';
+    if (onlineTools)   onlineTools.style.display   = '';
+
+    const rxMode = document.getElementById('rx-mode');
+    if (rxMode) {
+      rxMode.value = (mode === 'chat') ? 'chat' : 'online';
+      const fg = rxMode.closest('.form-group');
+      if (fg) fg.style.display = '';
+    }
+
+    _consultLang = 'both';
+    document.querySelectorAll('.lang-btn').forEach(b =>
+      b.classList.toggle('active', b.dataset.lang === 'both'));
+
+    switchConsultTab('chat');
+  }
+}
+
+// ── CONSULTATION TABS ────────────────────────────────
+function switchConsultTab(tab) {
+  document.querySelectorAll('.consult-tab').forEach((t,i) => t.classList.toggle('active', ['chat','speech','manual'][i]===tab));
+  document.querySelectorAll('.consult-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById(`pane-${tab}`).classList.add('active');
+}
+
+// CHAT
+function sendChatMsg() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+  if (window._consultMode !== 'offline' && window._currentAptId) {
+    document.getElementById('lk-chat-input').value = msg;
+    consultCall.sendMessage();
+    input.value = '';
+    return;
+  }
+  chatMessages.push(msg);
+  const chat = document.getElementById('consult-chat');
+  const div = document.createElement('div');
+  div.className = 'chat-message sent';
+  div.innerHTML = `${esc(msg)}<div class="time">${new Date().toLocaleTimeString()}</div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  input.value = '';
+}
+
+async function analyzeChat() {
+  const text = chatMessages.join(' ');
+  if (!text) { showToast('No chat content to analyze', 'warning'); return; }
+  await runAIAnalysis(text, []);
+}
+
+// SPEECH
+// ── MULTILINGUAL SPEECH (Tamil + English) ────────────
+let speechRecognitionActive = false;
+let _consultLang = 'both';  // 'both' | 'english' | 'tamil'
+
+/** Switch language mode via the selector buttons */
+function setConsultLang(lang) {
+  _consultLang = lang;
+  document.querySelectorAll('.lang-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.lang === lang));
+  if (speechRecognitionActive) switchRecognitionLanguage(lang);
+  const label = lang === 'both' ? 'Tamil + English' : lang === 'tamil' ? 'Tamil only' : 'English only';
+  showToast('Language mode: ' + label, 'info');
+}
+
+/** Keep word counter in sync whenever textarea changes */
+function _syncWordCount(val) {
+  const n = (val || '').trim().split(/\s+/).filter(Boolean).length;
+  const el = document.getElementById('transcript-word-count');
+  if (el) el.textContent = n + ' word' + (n !== 1 ? 's' : '') + ' recorded';
+}
+
+/** Toggle recording UI chrome (button, status, waveform, language badge) */
+function _setRecordingUI(active) {
+  const btn    = document.getElementById('mic-btn');
+  const status = document.getElementById('recording-status');
+  const wave   = document.getElementById('waveform');
+  const label  = document.getElementById('rec-lang-label');
+  const hint   = document.getElementById('rec-hint');
+  if (active) {
+    btn.className = 'mic-btn recording' + (window._consultMode === 'offline' ? ' offline-active' : '');
+    btn.textContent = '⏹';
+    status.textContent = 'Recording… click to stop';
+    status.style.color = 'var(--red)';
+    if (wave)  wave.style.display = 'flex';
+    if (label) label.style.display = '';
+    if (hint)  hint.textContent = 'Speak clearly in Tamil, English, or a mix of both.';
+  } else {
+    btn.className = 'mic-btn idle';
+    btn.textContent = '🎤';
+    status.textContent = 'Recording stopped';
+    status.style.color = 'var(--navy)';
+    if (wave)  wave.style.display = 'none';
+    if (label) label.style.display = 'none';
+    if (hint)  hint.textContent = 'Speak in Tamil, English, or both — recording will transcribe automatically.';
+  }
+}
+
+function toggleRecording() {
+  if (!speechRecognitionActive) {
+    const started = startSpeechRecognition('speech-transcript', function(text) {
+      _syncWordCount(text);
+    }, _consultLang);
+
+    if (started) {
+      speechRecognitionActive = true;
+      _setRecordingUI(true);
+    } else {
+      showToast('Speech recognition unavailable — type the consultation notes directly.', 'warning');
+    }
+  } else {
+    stopSpeechRecognition();
+    speechRecognitionActive = false;
+    _setRecordingUI(false);
+    // Offline: auto-trigger AI analysis after recording stops
+    if (window._consultMode === 'offline') {
+      const text = (document.getElementById('speech-transcript').value || '').trim();
+      if (text) {
+        showToast('Recording stopped — running AI analysis…', 'info');
+        setTimeout(() => analyzeSpeech(), 600);
+      }
+    }
+  }
+}
+
+function simulateSpeech() {
+  const text = simulateSpeechToText(_consultLang);
+  document.getElementById('speech-transcript').value = text;
+  _syncWordCount(text);
+  const label = _consultLang === 'tamil' ? 'Tamil' : _consultLang === 'english' ? 'English' : 'Tamil + English mixed';
+  showToast('Demo transcript loaded (' + label + ')', 'info');
+}
+
+async function analyzeSpeech() {
+  const text = (document.getElementById('speech-transcript').value || '').trim();
+  if (!text) { showToast('No text to analyze — record or type consultation notes first.', 'warning'); return; }
+
+  // ── Step 1: NLP processing (Tamil + English normalization) ──
+  const btn = document.getElementById('analyze-speech-btn');
+  setLoading(btn, true, 'Processing language…');
+
+  let nlpResult = null;
+  try {
+    const nlpRes = await API.post('/api/doctors/speech/process', { text });
+    if (nlpRes.success) {
+      nlpResult = nlpRes;
+      _showNLPInsights(nlpRes);
+    }
+  } catch(e) {
+    // NLP endpoint unavailable — continue with raw text
+  }
+
+  setLoading(btn, false, '🤖 Analyze with AI');
+
+  // ── Step 2: Store transcript (with normalized form) in consultation notes ──
+  if (window._consultMode === 'offline') {
+    const notesField = document.getElementById('rx-notes');
+    if (notesField && !notesField.value) {
+      notesField.value = nlpResult ? nlpResult.storage_text || text : text;
+    }
+    showToast('📝 Transcript saved to consultation notes', 'success');
+  }
+
+  // ── Step 3: Run AI analysis (backend will re-run NLP internally) ──
+  await runAIAnalysis(text, []);
+}
+
+/** Render the NLP insights panel with language detection + normalized text + symptom preview */
+function _showNLPInsights(nlpRes) {
+  const panel  = document.getElementById('nlp-insights');
+  const badge  = document.getElementById('nlp-lang-badge');
+  const normEl = document.getElementById('nlp-normalized-text');
+  const prevEl = document.getElementById('nlp-symptom-preview');
+  if (!panel) return;
+
+  // Language badge colours
+  const langColours = {
+    'english':    { bg: '#dbeafe', fg: '#1d4ed8', icon: '🇬🇧' },
+    'tamil':      { bg: '#fef3c7', fg: '#92400e', icon: '🇮🇳' },
+    'tanglish':   { bg: '#fce7f3', fg: '#9d174d', icon: '🌀' },
+    'code-mixed': { bg: '#d1fae5', fg: '#065f46', icon: '🔀' },
+    'unknown':    { bg: '#f1f5f9', fg: '#475569', icon: '❓' },
+  };
+  const lc = langColours[nlpRes.detected_language] || langColours['unknown'];
+  badge.textContent = `${lc.icon} ${esc(nlpRes.language_label)}`;
+  badge.style.background = lc.bg;
+  badge.style.color = lc.fg;
+
+  // Normalized text
+  normEl.textContent = nlpRes.normalized_text || '(same as original)';
+
+  // Symptom preview tags with confidence
+  const confs = nlpRes.symptom_confidences || {};
+  const syms  = nlpRes.symptoms || [];
+  if (syms.length) {
+    prevEl.innerHTML = syms.slice(0, 8).map(s => {
+      const conf = confs[s] || 0;
+      const confColor = conf >= 90 ? '#065f46' : conf >= 75 ? '#92400e' : '#475569';
+      const confBg    = conf >= 90 ? '#d1fae5' : conf >= 75 ? '#fef3c7' : '#f1f5f9';
+      return `<span style="font-size:0.75rem;font-weight:600;padding:3px 8px;border-radius:10px;background:${confBg};color:${confColor}">
+        ${esc(s.replace(/_/g,' '))} <span style="opacity:.7">${conf}%</span>
+      </span>`;
+    }).join('');
+  } else {
+    prevEl.innerHTML = '<span style="font-size:0.8rem;color:var(--gray)">No symptoms pre-detected — AI will analyze full text.</span>';
+  }
+
+  panel.style.display = '';
+}
+
+// MANUAL
+function addManualSymptom() {
+  const input = document.getElementById('manual-sym-input');
+  symptomMgr.add(input.value);
+  input.value = '';
+}
+function quickAddSymptom(s) { symptomMgr.add(s); }
+async function analyzeManual() {
+  const symptoms = symptomMgr.getSymptoms();
+  if (!symptoms.length) { showToast('Add at least one symptom', 'warning'); return; }
+  await runAIAnalysis('', symptoms);
+}
+
+// ── AI ANALYSIS ──────────────────────────────────────
+async function runAIAnalysis(text, manualSymptoms) {
+  if (!currentConsultPatient) { showToast('Please load a patient first', 'warning'); return; }
+  const resultsDiv = document.getElementById('ai-results');
+  resultsDiv.style.display = 'block';
+  document.getElementById('predictions-list').innerHTML = '<div class="spinner"></div>';
+
+  const res = await API.post('/api/doctors/ai/analyze', {
+    text,
+    manual_symptoms: manualSymptoms,
+    patient_id: currentConsultPatient.patient.patient_id
+  });
+
+  if (!res.success) {
+    showToast(res.message || 'Analysis failed', 'error');
+    document.getElementById('predictions-list').innerHTML =
+      `<div class="alert alert-error">${esc(res.message || 'Could not extract symptoms. Try adding them manually.')}</div>`;
+    return;
+  }
+
+  // ── NLP language badge in AI panel ──
+  const aiBadge = document.getElementById('ai-lang-badge');
+  if (aiBadge && res.nlp) {
+    const langColours = {
+      'english':    { bg: '#dbeafe', fg: '#1d4ed8', icon: '🇬🇧' },
+      'tamil':      { bg: '#fef3c7', fg: '#92400e', icon: '🇮🇳' },
+      'tanglish':   { bg: '#fce7f3', fg: '#9d174d', icon: '🌀' },
+      'code-mixed': { bg: '#d1fae5', fg: '#065f46', icon: '🔀' },
+    };
+    const lc = langColours[res.nlp.detected_language] || { bg: '#f1f5f9', fg: '#475569', icon: '❓' };
+    aiBadge.textContent  = `${lc.icon} ${res.nlp.language_label}`;
+    aiBadge.style.background = lc.bg;
+    aiBadge.style.color  = lc.fg;
+    aiBadge.style.display = '';
+  }
+
+  document.getElementById('ai-model-badge').textContent = res.prediction_stage === 'stage2' ? 'Stage 2 · CatBoost' : 'Stage 1 · Random Forest';
+  selectedSymptoms = res.extracted_symptoms;
+
+  // ── Symptom tags with confidence scores ──
+  const confs = (res.nlp && res.nlp.symptom_confidences) || {};
+  document.getElementById('ai-symptoms-display').innerHTML =
+    res.extracted_symptoms.length
+      ? res.extracted_symptoms.map(s => {
+          const conf = confs[s];
+          const confHtml = conf
+            ? `<span style="font-size:0.68rem;opacity:.75;margin-left:3px">${conf}%</span>`
+            : '';
+          return `<span class="symptom-tag">${esc(s.replace(/_/g,' '))}${confHtml}</span>`;
+        }).join('')
+      : '<span style="color:var(--gray);font-size:.83rem">None detected</span>';
+
+  document.getElementById('ai-past-symptoms').innerHTML =
+    res.past_symptoms.map(s =>
+      `<span class="symptom-tag" style="background:#fef3c7;color:#92400e">${esc(s.replace(/_/g,' '))}</span>`
+    ).join('') || '<span style="color:var(--gray);font-size:.83rem">No recent history available</span>';
+
+  document.getElementById('predictions-list').innerHTML = res.predictions.map((p,i) => `
+    <div class="prediction-card" id="pred-${i}" data-disease="${esc(p.disease)}" onclick="selectDisease(this.dataset.disease,'pred-${i}')">
+      <div class="prediction-rank">#${esc(p.rank)} Prediction</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="prediction-disease">${esc(p.disease)}</div>
+        <div class="prediction-confidence">${p.confidence.toFixed(1)}% score</div>
+      </div>
+      <div class="progress-bar" style="margin-top:8px"><div class="progress-fill" style="width:${Math.min(p.confidence,100)}%"></div></div>
+    </div>`).join('');
+
+  document.getElementById('ai-review-notes').innerHTML = (res.review_notes || []).map(n => `<div class="alert alert-warning" style="margin-top:6px">${esc(n)}</div>`).join('');
+  document.getElementById('ai-score-note').textContent = res.prediction_note || '';
+  document.getElementById('gen-rx-btn').disabled = true;
+}
+
+function selectDisease(disease, cardId) {
+  selectedDisease = disease;
+  document.querySelectorAll('.prediction-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById(cardId).classList.add('selected');
+  document.getElementById('gen-rx-btn').disabled = false;
+  showToast(`Selected: ${disease}`, 'info');
+}
+
+function clearAI() {
+  document.getElementById('ai-results').style.display = 'none';
+  document.getElementById('rx-editor').style.display = 'none';
+  const nlpPanel = document.getElementById('nlp-insights');
+  if (nlpPanel) nlpPanel.style.display = 'none';
+  const aiBadge = document.getElementById('ai-lang-badge');
+  if (aiBadge) aiBadge.style.display = 'none';
+  selectedDisease = ''; selectedSymptoms = [];
+}
+
+// ── PRESCRIPTION ─────────────────────────────────────
+async function generatePrescription() {
+  if (!selectedDisease) { showToast('Select a disease first', 'warning'); return; }
+  if (!currentConsultPatient) { showToast('Load patient first', 'warning'); return; }
+
+  const btn = document.getElementById('gen-rx-btn');
+  setLoading(btn, true, 'Generating...');
+  const res = await API.post('/api/doctors/prescription/draft', {
+    patient_id: currentConsultPatient.patient.patient_id,
+    disease: selectedDisease,
+    symptoms: selectedSymptoms
+  });
+  setLoading(btn, false);
+
+  if (!res.success) { showToast(res.message, 'error'); return; }
+  const draft = res.prescription_draft;
+
+  document.getElementById('rx-editor').style.display = 'block';
+  document.getElementById('rx-patient-name').textContent = currentConsultPatient.patient.name;
+  document.getElementById('rx-disease-display').textContent = selectedDisease;
+  document.getElementById('rx-instructions').value = draft.general_instructions || '';
+  renderMedicinesEditor(draft.medicines || []);
+  document.getElementById('rx-editor').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderMedicinesEditor(medicines) {
+  document.getElementById('medicines-editor').innerHTML = medicines.map((m,i) => `
+    <div class="medicine-row" id="med-row-${i}">
+      <input class="form-control" placeholder="Medicine name" value="${esc(m.name||'')}">
+      <input class="form-control" placeholder="Dosage" value="${esc(m.dosage||'')}">
+      <input class="form-control" placeholder="Duration" value="${esc(m.duration||'')}">
+      <input class="form-control" placeholder="Instructions" value="${esc(m.instructions||'')}">
+      <button class="btn btn-danger btn-sm" onclick="removeMedRow(${i})" style="width:32px;padding:6px;justify-content:center">✕</button>
+    </div>`).join('');
+}
+
+function addMedicineRow() {
+  const rows = document.querySelectorAll('#medicines-editor .medicine-row');
+  const i = rows.length;
+  const div = document.createElement('div');
+  div.className = 'medicine-row';
+  div.id = `med-row-${i}`;
+  div.innerHTML = `
+    <input class="form-control" placeholder="Medicine name">
+    <input class="form-control" placeholder="Dosage">
+    <input class="form-control" placeholder="Duration">
+    <input class="form-control" placeholder="Instructions">
+    <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()" style="width:32px;padding:6px;justify-content:center">✕</button>`;
+  document.getElementById('medicines-editor').appendChild(div);
+}
+
+function removeMedRow(i) { document.getElementById(`med-row-${i}`)?.remove(); }
+
+function getMedicines() {
+  return Array.from(document.querySelectorAll('#medicines-editor .medicine-row')).map(row => {
+    const inputs = row.querySelectorAll('input');
+    return { name: inputs[0].value, dosage: inputs[1].value, duration: inputs[2].value, instructions: inputs[3].value };
+  }).filter(m => m.name.trim());
+}
+
+async function savePrescription() {
+  if (!currentConsultPatient || !selectedDisease) { showToast('Patient and disease required', 'warning'); return; }
+  const medicines = getMedicines();
+  if (!medicines.length) { showToast('Add at least one medicine', 'warning'); return; }
+
+  const btn = document.getElementById('save-rx-btn');
+  setLoading(btn, true, 'Saving...');
+  const res = await API.post('/api/doctors/prescription/save', {
+    patient_id: currentConsultPatient.patient.patient_id,
+    disease: selectedDisease,
+    symptoms: selectedSymptoms,
+    medicines,
+    general_instructions: document.getElementById('rx-instructions').value,
+    consultation_notes: document.getElementById('rx-notes').value,
+    consultation_mode: document.getElementById('rx-mode').value,
+    appointment_id: window._currentAptId || ''
+  });
+  setLoading(btn, false);
+  showToast(res.message, res.success ? 'success' : 'error');
+  if (res.success) {
+    document.getElementById('rx-editor').style.display = 'none';
+    document.getElementById('ai-results').style.display = 'none';
+    showToast(`Prescription ${res.prescription_id} saved!`, 'success');
+  }
+}
+
+// ── PRESCRIPTIONS LIST ───────────────────────────────
+async function loadDoctorPrescriptions() {
+  const el = document.getElementById('doc-rx-list');
+  el.innerHTML = '<div class="empty-state"><div class="icon">💊</div><p>Loading prescriptions...</p></div>';
+  const res = await API.get('/api/doctors/prescriptions');
+  if (!res.success) {
+    el.innerHTML = `<div class="alert alert-error">${esc(res.message)}</div>`;
+    return;
+  }
+  if (!res.prescriptions.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">💊</div><p>No prescriptions issued yet. They appear here after you save one during a consultation.</p></div>';
+    return;
+  }
+  el.innerHTML = res.prescriptions.map(rx => `
+    <div class="record-card" style="margin-bottom:12px">
+      <div class="record-header">
+        <div>
+          <div class="record-disease">${esc(rx.disease)}</div>
+          <div class="record-meta">${esc(formatDate(rx.date))} · Patient: ${esc(rx.patient_name)} (${esc(rx.patient_id)}) · ID: ${esc(rx.prescription_id)}</div>
+        </div>
+        <a href="/api/doctors/prescription/${esc(rx.prescription_id)}/download" target="_blank" class="btn btn-primary btn-sm">⬇ Download PDF</a>
+      </div>
+      <div>
+        ${(rx.medicines || []).map(m => `
+          <div class="rx-item"><strong>${esc(m.name)}</strong> — ${esc(m.dosage)} · ${esc(m.duration)}
+            <span style="margin-left:8px">${esc(m.instructions)}</span></div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+init();
+</script>
+</body>
+</html>
