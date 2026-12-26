@@ -8,6 +8,7 @@ flask-socketio==5.3.6
 simple-websocket==1.0.0
 python-dotenv==1.0.0
 livekit-api==2.1.0
+gunicorn==23.0.0
 
 # HTTP dependencies (keep charset detection compatible with Requests)
 requests==2.32.5

@@ -51,6 +51,33 @@ def build_database_uri():
     return url.render_as_string(hide_password=False)
 
 
+def build_database_engine_options():
+    """Build SQLAlchemy/PyMySQL engine options, including optional verified TLS."""
+    ssl_ca = os.getenv('DB_SSL_CA', '').strip()
+    engine_options = {
+        'pool_pre_ping': True,   # reconnect automatically if MySQL closed the connection
+        'pool_recycle': 280,
+    }
+
+    if ssl_ca:
+        if not os.path.isabs(ssl_ca):
+            ssl_ca = os.path.abspath(os.path.join(os.path.dirname(__file__), ssl_ca))
+        if not os.path.isfile(ssl_ca):
+            raise ConfigError(
+                "DB_SSL_CA does not point to an existing certificate file."
+            )
+
+        engine_options['connect_args'] = {
+            'ssl': {
+                'ca': ssl_ca,
+                'check_hostname': True,
+                'cert_reqs': 'required',
+            },
+        }
+
+    return engine_options
+
+
 class Config:
     """Settings used for development and production."""
 
@@ -64,10 +91,7 @@ class Config:
         self.SECRET_KEY = secret
 
         self.SQLALCHEMY_DATABASE_URI = build_database_uri()
-        self.SQLALCHEMY_ENGINE_OPTIONS = {
-            'pool_pre_ping': True,   # reconnect automatically if MySQL closed the connection
-            'pool_recycle': 280,
-        }
+        self.SQLALCHEMY_ENGINE_OPTIONS = build_database_engine_options()
         self.SQLALCHEMY_TRACK_MODIFICATIONS = False
 
         # Sessions / cookies
